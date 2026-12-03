@@ -1,0 +1,6 @@
+{
+  "name": "Chaah & Shahmukhi",
+  "description": "Interactive Pakistani Punjabi learning platform for Majhi and Pothohari dialects in Shahmukhi Nastaliq script with FSRS spaced repetition.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

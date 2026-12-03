@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+@theme {
+  /* Pakistani Truck-Art & Chai Parchment Palette */
+  --color-cream: #FEF3C7;
+  --color-cream-light: #FFFBEB;
+  --color-card: #FFFFFF;
+  --color-ink: #1C1917;
+  --color-ink-muted: #57534E;
+
+  /* Truck-Art Heritage Accents */
+  --color-marigold: #F59E0B;
+  --color-rani: #DB2777;
+  --color-chamak: #0D9488;
+  --color-terracotta: #EA580C;
+  --color-multani: #0369A1;
+  --color-sarson: #16A34A;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-nastaliq: "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif;
+  --font-mono: "IBM Plex Mono", monospace;
+}
+
+@layer base {
+  html {
+    background-color: #FEF3C7;
+  }
+
+  body {
+    background-color: #FEF3C7;
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(245, 158, 11, 0.14) 0%, transparent 45%),
+      radial-gradient(circle at 88% 18%, rgba(13, 148, 136, 0.1) 0%, transparent 42%),
+      radial-gradient(circle at 50% 90%, rgba(219, 39, 119, 0.08) 0%, transparent 48%);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a,
+  select {
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: rgba(234, 88, 12, 0.16);
+  }
+
+  :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+    outline: 3px solid #0D9488;
+    outline-offset: 2px;
+  }
+}
+
+/* Signature Pakistani Truck-Art Multi-Color Stripe */
+.truck-art-ribbon {
+  background: linear-gradient(
+    90deg,
+    #F59E0B 0%,
+    #F59E0B 16.6%,
+    #DB2777 16.6%,
+    #DB2777 33.2%,
+    #0D9488 33.2%,
+    #0D9488 49.8%,
+    #EA580C 49.8%,
+    #EA580C 66.4%,
+    #0369A1 66.4%,
+    #0369A1 83%,
+    #16A34A 83%,
+    #16A34A 100%
+  );
+}
+
+/* Tactile Card & Button Elevation */
+.tactile-card {
+  background-color: #FFFFFF;
+  border: 2px solid #1C1917;
+  box-shadow: 0 4px 0 #1C1917;
+}
+
+.tactile-btn {
+  border: 2px solid #1C1917;
+  box-shadow: 0 3px 0 #1C1917;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+}
+
+.tactile-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #1C1917;
+}
+
+.tactile-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #1C1917;
+}
+
+.tactile-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tactile-tile {
+  border: 2px solid #1C1917;
+  box-shadow: 0 2px 0 #1C1917;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+}
+
+.tactile-tile:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 #1C1917;
+}
+
+.tactile-tile:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #1C1917;
+}
+
+/* Shahmukhi Nastaliq Rules */
+.nastaliq-text {
+  font-family: var(--font-nastaliq);
+  direction: rtl;
+  unicode-bidi: isolate;
+  font-style: normal !important;
+  letter-spacing: 0 !important;
+  line-height: 2.3;
+  word-spacing: 0.14em;
+  padding-block: 0.28em;
+  padding-inline: 0.2em;
+  overflow: visible;
+  word-break: keep-all;
+}
+
+.nastaliq-compact {
+  font-family: var(--font-nastaliq);
+  direction: rtl;
+  unicode-bidi: isolate;
+  font-style: normal !important;
+  letter-spacing: 0 !important;
+  line-height: 2.15;
+  word-spacing: 0.12em;
+  padding-block: 0.22em;
+  padding-inline: 0.16em;
+  overflow: visible;
+  word-break: keep-all;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .tactile-btn:hover:not(:disabled),
+  .tactile-btn:active:not(:disabled),
+  .tactile-tile:hover:not(:disabled),
+  .tactile-tile:active:not(:disabled) {
+    transform: none;
+  }
+}

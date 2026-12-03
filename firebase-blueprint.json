@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Private user account metadata isolated under users/{userId}/private/account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["google", "password"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "authProvider", "createdAt", "updatedAt"]
+    },
+    "UserLearningProgress": {
+      "title": "UserLearningProgress",
+      "description": "User Punjabi learning preferences, course progress, stickers, and FSRS cards stored under users/{userId}/progress/main.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dialect": {
+          "type": "string",
+          "enum": ["majhi", "pothohari"]
+        },
+        "scaffolding": {
+          "type": "number",
+          "enum": [1, 2, 3]
+        },
+        "learningGoal": {
+          "type": "string",
+          "enum": ["A1", "A2", "B1", "C1"]
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "streakDays": {
+          "type": "number"
+        },
+        "bestStreakDays": {
+          "type": "number"
+        },
+        "streakFreezes": {
+          "type": "number"
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "lastLessonDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "lastReviewDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "lastWordCheckInDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "mohars": {
+          "type": "number"
+        },
+        "completedLessons": {
+          "type": "array",
+          "description": "Completed lesson IDs (bounded <= 50)"
+        },
+        "lessonCrowns": {
+          "type": "object",
+          "description": "Map of lessonId to crown count"
+        },
+        "unlockedStickers": {
+          "type": "array",
+          "description": "Unlocked truck-art sticker IDs (bounded <= 30)"
+        },
+        "fsrsCards": {
+          "type": "object",
+          "description": "Map of phraseId to serialized ts-fsrs Card state"
+        },
+        "totalExercisesSolved": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "dialect",
+        "scaffolding",
+        "learningGoal",
+        "onboardingCompleted",
+        "streakDays",
+        "bestStreakDays",
+        "streakFreezes",
+        "lastActiveDate",
+        "lastLessonDate",
+        "lastReviewDate",
+        "lastWordCheckInDate",
+        "mohars",
+        "completedLessons",
+        "lessonCrowns",
+        "unlockedStickers",
+        "fsrsCards",
+        "totalExercisesSolved",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII learner ranking record for global Mohar and Daily Streak leaderboards stored under leaderboard/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "dialect": {
+          "type": "string",
+          "enum": ["majhi", "pothohari"]
+        },
+        "learningGoal": {
+          "type": "string",
+          "enum": ["A1", "A2", "B1", "C1"]
+        },
+        "mohars": {
+          "type": "number"
+        },
+        "streakDays": {
+          "type": "number"
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "completedLessonsCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "dialect",
+        "learningGoal",
+        "mohars",
+        "streakDays",
+        "lastActiveDate",
+        "completedLessonsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateAccount"
+      },
+      "description": "Owner-only PII account record (docId = 'account')."
+    },
+    "/users/{userId}/progress/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserLearningProgress"
+      },
+      "description": "Owner-only Punjabi learning progress and FSRS review deck state (docId = 'main')."
+    },
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public non-PII learner scores (Mohars and daily streak) for Top 10 global leaderboards."
+    }
+  }
+}
