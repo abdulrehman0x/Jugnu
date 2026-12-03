@@ -99,9 +99,29 @@ export function getTimeUntilLocalMidnight(now: Date = new Date()): {
 export type LafzAudioMode = 'word' | 'example';
 export type LafzAudioDialect = 'majhi' | 'pothohari';
 
+const clientAudioBufferCache = new Map<string, ArrayBuffer>();
 const clientAudioUrlCache = new Map<string, string>();
 let activeAudioElement: HTMLAudioElement | null = null;
+let activeBufferSource: AudioBufferSourceNode | null = null;
+let sharedPlaybackCtx: AudioContext | null = null;
 let activePlaybackSeq = 0;
+
+function ensureUnlockedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!sharedPlaybackCtx) {
+    sharedPlaybackCtx = new Ctx();
+  }
+  if (sharedPlaybackCtx.state === 'suspended') {
+    void sharedPlaybackCtx.resume().catch(() => {
+      // ignore resume error when blocked
+    });
+  }
+  return sharedPlaybackCtx;
+}
 
 export function stopPunjabiAccentAudio(): void {
   activePlaybackSeq += 1;
@@ -113,6 +133,98 @@ export function stopPunjabiAccentAudio(): void {
       // ignore cleanup error
     }
     activeAudioElement = null;
+  }
+  if (activeBufferSource) {
+    try {
+      activeBufferSource.stop();
+      activeBufferSource.disconnect();
+    } catch {
+      // ignore cleanup error
+    }
+    activeBufferSource = null;
+  }
+}
+
+async function fetchPunjabiAudioWithRetry(
+  entryId: string,
+  mode: LafzAudioMode,
+  dialect: LafzAudioDialect
+): Promise<Response> {
+  const payload = JSON.stringify({
+    lafzId: entryId,
+    mode,
+    dialect,
+  });
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch('/api/tts/punjabi', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: payload,
+      });
+
+      if (
+        attempt === 0 &&
+        (response.status === 502 || response.status === 503 || response.status === 504)
+      ) {
+        await new Promise((r) => window.setTimeout(r, 550));
+        continue;
+      }
+      return response;
+    } catch (err) {
+      if (attempt === 0) {
+        await new Promise((r) => window.setTimeout(r, 550));
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  return fetch('/api/tts/punjabi', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: payload,
+  });
+}
+
+async function playViaAudioContext(
+  ctx: AudioContext,
+  wavBytes: ArrayBuffer,
+  seq: number,
+  onStart?: () => void,
+  onEnd?: () => void
+): Promise<boolean> {
+  try {
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+    const decoded = await ctx.decodeAudioData(wavBytes.slice(0));
+    if (seq !== activePlaybackSeq) return true;
+
+    const source = ctx.createBufferSource();
+    source.buffer = decoded;
+    source.connect(ctx.destination);
+    activeBufferSource = source;
+
+    source.onended = () => {
+      if (activeBufferSource === source) {
+        activeBufferSource = null;
+      }
+      if (seq === activePlaybackSeq) {
+        onEnd?.();
+      }
+    };
+
+    onStart?.();
+    source.start(0);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -135,25 +247,19 @@ export async function playPunjabiAccentAudio(
     options.dialect === 'pothohari' ? 'pothohari' : 'majhi';
   const cacheKey = `${entry.id}:${mode}:${dialect}`;
 
+  // Prime AudioContext synchronously inside user gesture so delayed async playback works on mobile
+  const unlockedCtx = ensureUnlockedAudioContext();
+
   stopPunjabiAccentAudio();
   const seq = activePlaybackSeq;
 
   try {
     let audioUrl = clientAudioUrlCache.get(cacheKey);
+    let audioBytes = clientAudioBufferCache.get(cacheKey);
 
-    if (!audioUrl) {
+    if (!audioUrl || !audioBytes) {
       options.onLoading?.();
-      const response = await fetch('/api/tts/punjabi', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          lafzId: entry.id,
-          mode,
-          dialect,
-        }),
-      });
+      const response = await fetchPunjabiAudioWithRetry(entry.id, mode, dialect);
 
       if (seq !== activePlaybackSeq) return;
 
@@ -170,9 +276,11 @@ export async function playPunjabiAccentAudio(
         return;
       }
 
-      const wavBlob = await response.blob();
+      audioBytes = await response.arrayBuffer();
       if (seq !== activePlaybackSeq) return;
+      const wavBlob = new Blob([audioBytes], { type: 'audio/wav' });
       audioUrl = URL.createObjectURL(wavBlob);
+      clientAudioBufferCache.set(cacheKey, audioBytes);
       clientAudioUrlCache.set(cacheKey, audioUrl);
     }
 
@@ -199,8 +307,25 @@ export async function playPunjabiAccentAudio(
       }
     };
 
-    options.onStart?.();
-    await audio.play();
+    try {
+      options.onStart?.();
+      await audio.play();
+    } catch {
+      if (activeAudioElement === audio) {
+        activeAudioElement = null;
+      }
+      if (unlockedCtx && audioBytes) {
+        const played = await playViaAudioContext(
+          unlockedCtx,
+          audioBytes,
+          seq,
+          options.onStart,
+          options.onEnd
+        );
+        if (played) return;
+      }
+      throw new Error('Playback blocked');
+    }
   } catch {
     if (seq === activePlaybackSeq) {
       options.onEnd?.();

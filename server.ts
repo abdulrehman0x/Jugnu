@@ -28,7 +28,11 @@ const API_MAX_REQUESTS = 120;
 const TTS_UNCACHED_WINDOW_MS = 10 * 60_000;
 const TTS_UNCACHED_MAX_REQUESTS = 25;
 
-const lafzDataPath = path.resolve(process.cwd(), 'src/data/aajDaLafz.json');
+const candidatePaths = [
+  path.resolve(process.cwd(), 'src/data/aajDaLafz.json'),
+  path.resolve(import.meta.dirname ?? process.cwd(), 'src/data/aajDaLafz.json'),
+];
+const lafzDataPath = candidatePaths.find((p) => fs.existsSync(p)) ?? candidatePaths[0];
 const lafzMap = new Map<string, LafzDatasetItem>();
 
 try {
@@ -45,6 +49,20 @@ try {
 
 const wavCache = new Map<string, Buffer>();
 const inFlightTts = new Map<string, Promise<Buffer | null>>();
+
+const configuredGeminiKey = process.env.GEMINI_API_KEY?.trim();
+const ttsAi: GoogleGenAI | null =
+  configuredGeminiKey && configuredGeminiKey !== 'MY_GEMINI_API_KEY'
+    ? new GoogleGenAI({
+        apiKey: configuredGeminiKey,
+        apiVersion: 'v1beta',
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      })
+    : null;
 
 interface RateBucket {
   count: number;
@@ -88,20 +106,45 @@ function getClientIp(req: Request): string {
   return raw.slice(0, 64);
 }
 
+function normalizeHost(rawHost: string | undefined): string {
+  if (!rawHost) return '';
+  return rawHost.trim().toLowerCase().replace(/:(80|443)$/, '');
+}
+
+const configuredAppHost = (() => {
+  const raw = process.env.APP_URL?.trim();
+  if (!raw || raw === 'MY_APP_URL') return '';
+  try {
+    return normalizeHost(new URL(raw).host);
+  } catch {
+    return '';
+  }
+})();
+
 function isSameOriginPost(req: Request): boolean {
+  const secFetchSite = req.get('sec-fetch-site');
+  if (secFetchSite === 'cross-site') {
+    return false;
+  }
+  if (secFetchSite === 'same-origin' || secFetchSite === 'none') {
+    return true;
+  }
+
   const originHeader = req.get('origin');
   if (!originHeader) {
-    // Allow non-browser or same-origin calls that omit Origin when Sec-Fetch-Site is not cross-site
-    const secFetchSite = req.get('sec-fetch-site');
-    return !secFetchSite || secFetchSite === 'same-origin' || secFetchSite === 'none';
+    return true;
   }
 
   try {
-    const parsedOrigin = new URL(originHeader);
-    const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
-    const requestHost = forwardedHost || req.get('host');
-    if (!requestHost) return false;
-    return parsedOrigin.host.toLowerCase() === requestHost.toLowerCase();
+    const originHost = normalizeHost(new URL(originHeader).host);
+    if (!originHost) return false;
+    const forwardedHost = normalizeHost(req.get('x-forwarded-host')?.split(',')[0]);
+    const requestHost = normalizeHost(req.get('host'));
+    return (
+      originHost === forwardedHost ||
+      originHost === requestHost ||
+      (configuredAppHost.length > 0 && originHost === configuredAppHost)
+    );
   } catch {
     return false;
   }
@@ -125,7 +168,8 @@ function setCachedWav(key: string, value: Buffer): void {
   wavCache.set(key, value);
 }
 
-function getGenAIClient(): GoogleGenAI | null {
+function getTtsClient(): GoogleGenAI | null {
+  if (ttsAi) return ttsAi;
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
@@ -139,6 +183,63 @@ function getGenAIClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+async function generateTtsWavWithRetry(
+  client: GoogleGenAI,
+  spokenText: string,
+  dialect: TtsDialect,
+  mode: TtsMode
+): Promise<Buffer | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await client.models.generateContent({
+        model: TTS_MODEL,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: spokenText,
+                speechMetadata: {
+                  style: buildDialectStylePrompt(dialect, mode),
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: dialect === 'pothohari' ? 'Puck' : 'Charon',
+              },
+            },
+          },
+        },
+      });
+
+      const base64Audio =
+        response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (base64Audio) {
+        return Buffer.from(base64Audio, 'base64');
+      }
+    } catch (err) {
+      const apiErr = err as { status?: number; code?: number };
+      const status = apiErr?.status ?? apiErr?.code;
+      if (attempt === 0 && (status === undefined || status >= 500 || status === 429)) {
+        await new Promise((r) => setTimeout(r, 450));
+        continue;
+      }
+      throw err;
+    }
+
+    if (attempt === 0) {
+      await new Promise((r) => setTimeout(r, 450));
+    }
+  }
+  return null;
 }
 
 function buildDialectStylePrompt(dialect: TtsDialect, mode: TtsMode): string {
@@ -204,7 +305,6 @@ async function createApp() {
 
   app.use(express.json({ limit: '8kb' }));
 
-  // Handle malformed JSON bodies cleanly without leaking stack details
   app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (err instanceof SyntaxError && 'status' in err) {
       res.setHeader('Cache-Control', 'no-store');
@@ -214,7 +314,6 @@ async function createApp() {
     next(err);
   });
 
-  // General API rate limiting
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const ip = getClientIp(req);
     const gate = consumeRateLimit(apiRateBuckets, ip, API_MAX_REQUESTS, API_WINDOW_MS);
@@ -247,7 +346,6 @@ async function createApp() {
       const mode: TtsMode = body.mode === 'example' ? 'example' : 'word';
       const dialect: TtsDialect = body.dialect === 'pothohari' ? 'pothohari' : 'majhi';
 
-      // Strict allowlist: only synthesize entries registered in aajDaLafz.json
       if (!lafzId || !/^[a-zA-Z0-9_-]{1,32}$/.test(lafzId)) {
         res.setHeader('Cache-Control', 'no-store');
         res.status(400).json({ error: 'Valid word identifier is required.' });
@@ -289,8 +387,8 @@ async function createApp() {
         return;
       }
 
-      const ai = getGenAIClient();
-      if (!ai) {
+      const client = getTtsClient();
+      if (!client) {
         res.setHeader('Cache-Control', 'no-store');
         res.status(503).json({
           error: 'Punjabi voice synthesis is not configured in this environment.',
@@ -301,38 +399,15 @@ async function createApp() {
       let pending = inFlightTts.get(cacheKey);
       if (!pending) {
         pending = (async () => {
-          const response = await ai.models.generateContent({
-            model: TTS_MODEL,
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: spokenText,
-                    speechMetadata: {
-                      style: buildDialectStylePrompt(dialect, mode),
-                    },
-                  },
-                ],
-              },
-            ],
-            config: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: dialect === 'pothohari' ? 'Puck' : 'Charon',
-                  },
-                },
-              },
-            },
-          });
-
-          const base64Audio =
-            response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-          if (!base64Audio) return null;
-          const wavBuffer = Buffer.from(base64Audio, 'base64');
-          setCachedWav(cacheKey, wavBuffer);
+          const wavBuffer = await generateTtsWavWithRetry(
+            client,
+            spokenText,
+            dialect,
+            mode
+          );
+          if (wavBuffer) {
+            setCachedWav(cacheKey, wavBuffer);
+          }
           return wavBuffer;
         })();
 
