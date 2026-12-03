@@ -44,8 +44,11 @@ service cloud.firestore {
         && data.email is string
         && data.email.size() >= 3
         && data.email.size() <= 254
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && request.auth.token.email is string
+        && data.email.lower() == request.auth.token.email.lower()
         && data.displayName is string
-        && data.displayName.size() >= 1
+        && data.displayName.trim().size() >= 1
         && data.displayName.size() <= 80
         && data.authProvider in ['google', 'password']
         && data.createdAt is timestamp
@@ -106,27 +109,27 @@ service cloud.firestore {
         && data.onboardingCompleted is bool
         && data.streakDays is int
         && data.streakDays >= 0
-        && data.streakDays <= 10000
+        && data.streakDays <= 3650
         && data.bestStreakDays is int
-        && data.bestStreakDays >= 0
-        && data.bestStreakDays <= 10000
+        && data.bestStreakDays >= data.streakDays
+        && data.bestStreakDays <= 3650
         && data.streakFreezes is int
         && data.streakFreezes >= 0
-        && data.streakFreezes <= 20
+        && data.streakFreezes <= 5
         && isOptionalDateString(data.lastActiveDate)
         && isOptionalDateString(data.lastLessonDate)
         && isOptionalDateString(data.lastReviewDate)
         && isOptionalDateString(data.lastWordCheckInDate)
         && data.mohars is int
         && data.mohars >= 0
-        && data.mohars <= 10000000
+        && data.mohars <= 1000000
         && data.completedLessons is list
-        && data.completedLessons.size() <= 50
+        && data.completedLessons.size() <= 36
         && (data.completedLessons.size() == 0 || (data.completedLessons[0] is string && data.completedLessons[0].size() <= 64))
         && data.lessonCrowns is map
-        && data.lessonCrowns.size() <= 50
+        && data.lessonCrowns.size() <= 36
         && data.unlockedStickers is list
-        && data.unlockedStickers.size() <= 30
+        && data.unlockedStickers.size() <= 12
         && (data.unlockedStickers.size() == 0 || (data.unlockedStickers[0] is string && data.unlockedStickers[0].size() <= 64))
         && data.fsrsCards is map
         && data.fsrsCards.size() <= 200
@@ -166,24 +169,34 @@ service cloud.firestore {
         && data.uid == userId
         && isValidId(data.uid)
         && data.displayName is string
-        && data.displayName.size() >= 1
+        && data.displayName.trim().size() >= 1
         && data.displayName.size() <= 80
+        && !data.displayName.matches('.*@.*')
         && data.dialect in ['majhi', 'pothohari']
         && data.learningGoal in ['A1', 'A2', 'B1', 'C1']
         && data.mohars is int
         && data.mohars >= 0
-        && data.mohars <= 10000000
+        && data.mohars <= 1000000
         && data.streakDays is int
         && data.streakDays >= 0
-        && data.streakDays <= 10000
+        && data.streakDays <= 3650
         && data.lastActiveDate is string
         && data.lastActiveDate.size() == 10
         && data.lastActiveDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && data.completedLessonsCount is int
         && data.completedLessonsCount >= 0
-        && data.completedLessonsCount <= 50
+        && data.completedLessonsCount <= 36
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function matchesOwnerProgress(data, userId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/progress/main)
+        && data.mohars == getAfter(/databases/$(database)/documents/users/$(userId)/progress/main).data.mohars
+        && data.streakDays == getAfter(/databases/$(database)/documents/users/$(userId)/progress/main).data.streakDays
+        && data.completedLessonsCount == getAfter(/databases/$(database)/documents/users/$(userId)/progress/main).data.completedLessons.size()
+        && data.dialect == getAfter(/databases/$(database)/documents/users/$(userId)/progress/main).data.dialect
+        && data.learningGoal == getAfter(/databases/$(database)/documents/users/$(userId)/progress/main).data.learningGoal;
     }
 
     // Owner-only private PII account document
@@ -265,7 +278,8 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidLeaderboardEntry(incoming(), userId)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && matchesOwnerProgress(incoming(), userId);
       allow update: if isValidId(userId)
         && isOwner(userId)
         && isValidLeaderboardEntry(incoming(), userId)
@@ -281,7 +295,8 @@ service cloud.firestore {
           'lastActiveDate',
           'completedLessonsCount',
           'updatedAt'
-        ]);
+        ])
+        && matchesOwnerProgress(incoming(), userId);
       allow delete: if isValidId(userId) && isOwner(userId);
     }
   }

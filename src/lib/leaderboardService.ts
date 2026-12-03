@@ -32,11 +32,11 @@ export interface LeaderboardEntry {
 }
 
 function sanitizePublicDisplayName(raw: string | null | undefined): string {
-  const trimmed = (raw || '').trim();
+  const trimmed = (raw || '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
   const withoutEmailDomain = trimmed.includes('@')
-    ? trimmed.split('@')[0].trim()
+    ? trimmed.split('@')[0].replace(/@/g, '').trim()
     : trimmed;
-  const bounded = withoutEmailDomain.slice(0, 80);
+  const bounded = withoutEmailDomain.replace(/@/g, '').slice(0, 80).trim();
   return bounded.length > 0 ? bounded : 'Punjabi Learner';
 }
 
@@ -56,14 +56,14 @@ function mapSnapshotDoc(id: string, data: Record<string, unknown>): LeaderboardE
     learningGoal: ['A1', 'A2', 'B1', 'C1'].includes(String(data.learningGoal))
       ? (String(data.learningGoal) as CourseLevel)
       : 'A1',
-    mohars: Math.min(10000000, Math.max(0, Math.round(Number(data.mohars) || 0))),
-    streakDays: Math.min(10000, Math.max(0, Math.round(Number(data.streakDays) || 0))),
+    mohars: Math.min(1000000, Math.max(0, Math.round(Number(data.mohars) || 0))),
+    streakDays: Math.min(3650, Math.max(0, Math.round(Number(data.streakDays) || 0))),
     lastActiveDate:
       typeof data.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.lastActiveDate)
         ? data.lastActiveDate
         : getLocalDateKey(new Date()),
     completedLessonsCount: Math.min(
-      50,
+      36,
       Math.max(0, Math.round(Number(data.completedLessonsCount) || 0))
     ),
     updatedAtMs,
@@ -92,10 +92,10 @@ export async function syncLeaderboardEntry(
     learningGoal: (['A1', 'A2', 'B1', 'C1'].includes(state.learningGoal)
       ? state.learningGoal
       : 'A1') as CourseLevel,
-    mohars: Math.min(10000000, Math.max(0, Math.round(state.mohars || 0))),
-    streakDays: Math.min(10000, Math.max(0, Math.round(state.streakDays || 0))),
+    mohars: Math.min(1000000, Math.max(0, Math.round(state.mohars || 0))),
+    streakDays: Math.min(3650, Math.max(0, Math.round(state.streakDays || 0))),
     lastActiveDate,
-    completedLessonsCount: Math.min(50, Math.max(0, state.completedLessons.length)),
+    completedLessonsCount: Math.min(36, Math.max(0, state.completedLessons.length)),
   };
 
   try {

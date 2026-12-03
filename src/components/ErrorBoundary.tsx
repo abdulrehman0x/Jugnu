@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatSafeUserError } from '../lib/firebase';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -21,12 +22,15 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      message: error.message || 'An unexpected error occurred.',
+      message: formatSafeUserError(
+        error,
+        'An unexpected error occurred. Please reload to continue.'
+      ),
     };
   }
 
-  override componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('Application ErrorBoundary caught:', error, info);
+  override componentDidCatch(): void {
+    // Error details are sanitized in getDerivedStateFromError so no PII or internal paths leak to the UI or console
   }
 
   override render(): React.ReactNode {

@@ -147,6 +147,9 @@ export class LocalStorageProgressRepository implements ProgressRepository {
         return initial;
       }
       const parsed = JSON.parse(raw) as Partial<UserProgressState>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return createInitialState();
+      }
       const base = createInitialState();
 
       if (isUnplayedLegacySeed(parsed)) {
@@ -165,26 +168,62 @@ export class LocalStorageProgressRepository implements ProgressRepository {
         return cleaned;
       }
 
-      const streakDays = Math.max(0, Number(parsed.streakDays) || 0);
+      const safeCrowns: Record<string, number> = {};
+      if (parsed.lessonCrowns && typeof parsed.lessonCrowns === 'object' && !Array.isArray(parsed.lessonCrowns)) {
+        for (const [k, v] of Object.entries(parsed.lessonCrowns).slice(0, 36)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          safeCrowns[k.slice(0, 64)] = Math.max(0, Math.round(Number(v) || 0));
+        }
+      }
+
+      const safeCards: Record<string, StoredFsrsCard> = {};
+      if (parsed.fsrsCards && typeof parsed.fsrsCards === 'object' && !Array.isArray(parsed.fsrsCards)) {
+        for (const [k, v] of Object.entries(parsed.fsrsCards).slice(0, 200)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          if (v && typeof v === 'object') {
+            safeCards[k.slice(0, 64)] = v as StoredFsrsCard;
+          }
+        }
+      }
+
+      const streakDays = Math.min(3650, Math.max(0, Math.round(Number(parsed.streakDays) || 0)));
       return {
         ...base,
-        ...parsed,
+        dialect: parsed.dialect === 'pothohari' ? 'pothohari' : 'majhi',
+        scaffolding: [1, 2, 3].includes(Number(parsed.scaffolding))
+          ? (Number(parsed.scaffolding) as ScaffoldingStage)
+          : 1,
+        learningGoal: ['A1', 'A2', 'B1', 'C1'].includes(String(parsed.learningGoal))
+          ? (String(parsed.learningGoal) as CourseLevel)
+          : 'A1',
+        onboardingCompleted: Boolean(parsed.onboardingCompleted),
         streakDays,
-        bestStreakDays: Math.max(streakDays, Number(parsed.bestStreakDays) || 0),
+        bestStreakDays: Math.min(
+          3650,
+          Math.max(streakDays, Math.round(Number(parsed.bestStreakDays) || 0))
+        ),
         streakFreezes: Math.min(
           MAX_STREAK_FREEZES,
-          Math.max(0, Number(parsed.streakFreezes) || 0)
+          Math.max(0, Math.round(Number(parsed.streakFreezes) || 0))
         ),
-        lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : '',
-        lastLessonDate: typeof parsed.lastLessonDate === 'string' ? parsed.lastLessonDate : '',
-        lastReviewDate: typeof parsed.lastReviewDate === 'string' ? parsed.lastReviewDate : '',
+        lastActiveDate: typeof parsed.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastActiveDate) ? parsed.lastActiveDate : '',
+        lastLessonDate: typeof parsed.lastLessonDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastLessonDate) ? parsed.lastLessonDate : '',
+        lastReviewDate: typeof parsed.lastReviewDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastReviewDate) ? parsed.lastReviewDate : '',
         lastWordCheckInDate:
-          typeof parsed.lastWordCheckInDate === 'string' ? parsed.lastWordCheckInDate : '',
-        mohars: Math.max(0, Number(parsed.mohars) || 0),
-        fsrsCards: parsed.fsrsCards ?? {},
-        completedLessons: parsed.completedLessons ?? [],
-        lessonCrowns: parsed.lessonCrowns ?? {},
-        unlockedStickers: parsed.unlockedStickers ?? [],
+          typeof parsed.lastWordCheckInDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastWordCheckInDate) ? parsed.lastWordCheckInDate : '',
+        mohars: Math.min(1000000, Math.max(0, Math.round(Number(parsed.mohars) || 0))),
+        fsrsCards: safeCards,
+        completedLessons: Array.isArray(parsed.completedLessons)
+          ? parsed.completedLessons.slice(0, 36).map((s) => String(s).slice(0, 64))
+          : [],
+        lessonCrowns: safeCrowns,
+        unlockedStickers: Array.isArray(parsed.unlockedStickers)
+          ? parsed.unlockedStickers.slice(0, 12).map((s) => String(s).slice(0, 64))
+          : [],
+        totalExercisesSolved: Math.min(
+          1000000,
+          Math.max(0, Math.round(Number(parsed.totalExercisesSolved) || 0))
+        ),
       };
     } catch {
       return createInitialState();

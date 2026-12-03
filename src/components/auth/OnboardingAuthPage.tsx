@@ -92,10 +92,7 @@ function mapFirebaseAuthError(err: unknown): {
       };
     default:
       return {
-        message:
-          err instanceof Error
-            ? err.message
-            : 'Authentication could not be completed. Please try again.',
+        message: 'Authentication could not be completed. Please try again.',
       };
   }
 }
@@ -160,20 +157,20 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
       if (authMode === 'reset') {
         await sendPasswordResetEmail(auth, trimmedEmail);
         setInfoMsg(
-          `Password reset link sent to ${trimmedEmail}. Check your inbox and return to log in.`
+          'If an account exists for that email, a password reset link has been sent. Check your inbox and return to log in.'
         );
         return;
       }
 
       if (authMode === 'signup') {
-        const trimmedName = displayName.trim().slice(0, 80);
+        const trimmedName = displayName.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 80);
         if (!trimmedName) {
           setErrorMsg('Please enter your name so Ustad knows how to greet you.');
           setSubmitting(false);
           return;
         }
-        if (password.length < 6) {
-          setErrorMsg('Choose a password of at least 6 characters.');
+        if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+          setErrorMsg('Choose a password of at least 8 characters with both letters and numbers.');
           setSubmitting(false);
           return;
         }
@@ -660,6 +657,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                     <input
                       id="auth-name"
                       type="text"
+                      autoComplete="name"
                       maxLength={80}
                       required
                       value={displayName}
@@ -685,6 +683,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                     <input
                       id="auth-email"
                       type="email"
+                      autoComplete="email"
                       required
                       maxLength={254}
                       value={email}
@@ -721,12 +720,16 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                       <input
                         id="auth-password"
                         type={showPassword ? 'text' : 'password'}
+                        autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                         required
-                        minLength={6}
+                        minLength={authMode === 'signup' ? 8 : 6}
+                        maxLength={128}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder={
-                          authMode === 'signup' ? 'At least 6 characters' : 'Enter your password'
+                          authMode === 'signup'
+                            ? '8+ chars with letters & numbers'
+                            : 'Enter your password'
                         }
                         className="w-full rounded-xl border-2 border-[#1C1917] bg-[#FFFFFF] px-3.5 pe-12 py-2.5 min-h-[44px] text-sm font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
                       />

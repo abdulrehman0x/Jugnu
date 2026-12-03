@@ -27,7 +27,7 @@ import {
   progressRepository,
   schedulePhraseReview,
 } from './lib/fsrsRepository';
-import { auth } from './lib/firebase';
+import { auth, formatSafeUserError, maskEmail } from './lib/firebase';
 import {
   CloudUserProfile,
   loadCloudProgress,
@@ -267,7 +267,10 @@ export default function App() {
                   .then(() => syncLeaderboardEntry(user, profile.displayName, merged))
                   .catch((err) => {
                     setCloudError(
-                      err instanceof Error ? err.message : 'Cloud sync error'
+                      formatSafeUserError(
+                        err,
+                        'Unable to save your progress to the cloud right now.'
+                      )
                     );
                   });
                 return merged;
@@ -286,9 +289,10 @@ export default function App() {
         }
       } catch (err) {
         setCloudError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to sync your profile from Firestore.'
+          formatSafeUserError(
+            err,
+            'Unable to sync your profile from the cloud right now. Your local progress stays safe.'
+          )
         );
       } finally {
         setAuthReady(true);
@@ -319,7 +323,12 @@ export default function App() {
           )
         )
         .catch((err) => {
-          setCloudError(err instanceof Error ? err.message : 'Cloud sync failed.');
+          setCloudError(
+            formatSafeUserError(
+              err,
+              'Cloud sync failed temporarily. Your local progress remains saved.'
+            )
+          );
         });
     }, 350);
 
@@ -521,9 +530,13 @@ export default function App() {
   };
 
   const handleEarnMohars = (amount: number) => {
+    const safeAmount = Number.isFinite(amount)
+      ? Math.min(100, Math.max(0, Math.round(amount)))
+      : 0;
+    if (safeAmount <= 0) return;
     setProgress((prev) => ({
       ...prev,
-      mohars: prev.mohars + amount,
+      mohars: Math.min(1000000, prev.mohars + safeAmount),
     }));
   };
 
@@ -621,10 +634,15 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    cloudHydratedRef.current = false;
+    pendingPrefsRef.current = null;
     await signOut(auth);
     if (typeof window !== 'undefined') {
       window.sessionStorage.removeItem(GUEST_SESSION_KEY);
     }
+    setProgress(progressRepository.reset());
+    setCloudProfile(null);
+    setNeedsPersonalization(false);
     lastLafzPopupKeyRef.current = null;
     shownFinishDateKeyRef.current = null;
     setShowMobileLafzPopup(false);
@@ -642,7 +660,7 @@ export default function App() {
     try {
       await sendEmailVerification(firebaseUser);
       setVerifyNotice(
-        `Verification email sent to ${firebaseUser.email}. Check your inbox and click "I’ve Verified".`
+        `Verification email sent to ${maskEmail(firebaseUser.email)}. Check your inbox and click "I’ve Verified".`
       );
     } catch {
       setVerifyNotice(
@@ -788,7 +806,7 @@ export default function App() {
                       <MailCheck className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" aria-hidden="true" />
                       <div>
                         <p>
-                          Verify <span className="font-black">{firebaseUser.email}</span> to
+                          Verify <span className="font-black">{maskEmail(firebaseUser.email)}</span> to
                           enable cross-device cloud sync. Your local progress is safe meanwhile!
                         </p>
                         {verifyNotice && (

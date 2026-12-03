@@ -22,7 +22,6 @@ import { playSoftTapFeedback } from '../../lib/soundEffects';
 import { ScaffoldingStage } from '../../types/learning';
 import { NastaliqText } from '../shahmukhi/NastaliqText';
 import { COURSE_LEVELS } from '../../data/curriculum';
-import firebaseConfig from '../../../firebase-applet-config.json';
 
 function getStageShortLabel(goal: string): string {
   return COURSE_LEVELS.find((l) => l.id === goal)?.shortLabel ?? 'Basics';
@@ -44,21 +43,13 @@ interface MoharLeaderboardProps {
 
 function getFriendlyLeaderboardError(err: Error | null): {
   message: string;
-  quotaUrl?: string;
 } | null {
   if (!err) return null;
   const raw = err.message || '';
   if (raw.includes('Quota exceeded')) {
-    if (raw.includes('Free daily read units')) {
-      return {
-        message:
-          'Daily free Firestore read quota has been reached for today. It resets tomorrow, or you can upgrade the project tier.',
-        quotaUrl: `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data?openUpgradeDialog=true`,
-      };
-    }
     return {
       message:
-        'Firestore usage quota exceeded for today. Your local Mohars and streak remain safe, and the board will reset tomorrow.',
+        'Daily free leaderboard read quota reached for today. Your local Mohars and streak remain safe, and the board will refresh tomorrow.',
     };
   }
   return {
@@ -424,11 +415,6 @@ export const MoharLeaderboard: React.FC<MoharLeaderboardProps> = ({
           <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[#DC2626]" aria-hidden="true" />
           <div className="space-y-1">
             <p>{friendlyErr.message}</p>
-            {friendlyErr.quotaUrl && (
-              <p className="text-xs break-all underline">
-                {friendlyErr.quotaUrl}
-              </p>
-            )}
           </div>
         </div>
       )}

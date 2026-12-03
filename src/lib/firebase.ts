@@ -36,6 +36,37 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function maskEmail(email: string | null | undefined): string {
+  if (!email) return '';
+  const trimmed = email.trim();
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex <= 0) return 'your email';
+  const local = trimmed.slice(0, atIndex);
+  const domain = trimmed.slice(atIndex + 1);
+  const prefix = local.slice(0, Math.min(2, local.length));
+  return `${prefix}***@${domain}`;
+}
+
+export function formatSafeUserError(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  if (!raw) return fallback;
+
+  if (raw.includes('Quota exceeded')) {
+    return 'Daily cloud sync quota reached for today. Your local progress stays safe on this device.';
+  }
+  if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
+    return 'Cloud sync requires a verified signed-in account. Your local progress remains saved.';
+  }
+  if (raw.includes('the client is offline') || raw.includes('unavailable')) {
+    return 'Unable to reach cloud sync right now. Your local progress remains saved.';
+  }
+  // Never expose raw JSON diagnostic payloads, paths, UIDs, or email addresses in the UI
+  if (raw.trim().startsWith('{') || raw.includes('authInfo') || raw.includes('@')) {
+    return fallback;
+  }
+  return fallback;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -45,14 +76,14 @@ export function handleFirestoreError(
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid ?? null,
-      email: auth.currentUser?.email ?? null,
+      email: auth.currentUser?.email ? maskEmail(auth.currentUser.email) : null,
       emailVerified: auth.currentUser?.emailVerified ?? null,
       isAnonymous: auth.currentUser?.isAnonymous ?? null,
       tenantId: auth.currentUser?.tenantId ?? null,
       providerInfo:
         auth.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
-          email: provider.email,
+          email: provider.email ? maskEmail(provider.email) : null,
         })) ?? [],
     },
     operationType,

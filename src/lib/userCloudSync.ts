@@ -23,13 +23,16 @@ export interface CloudUserProfile {
 
 function sanitizeDisplayName(raw: string | null | undefined, email?: string | null): string {
   const fallback = email ? email.split('@')[0] : 'Punjabi Learner';
-  const cleaned = (raw || fallback).trim().slice(0, 80);
+  const cleaned = (raw || fallback)
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, 80);
   return cleaned.length > 0 ? cleaned : 'Punjabi Learner';
 }
 
 function sanitizeEmail(raw: string | null | undefined): string {
-  const cleaned = (raw || 'learner@example.com').trim().slice(0, 254);
-  return cleaned.length >= 3 ? cleaned : 'learner@example.com';
+  const cleaned = (raw || '').replace(/[\u0000-\u001F\u007F\s]/g, '').slice(0, 254);
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleaned) ? cleaned : '';
 }
 
 function sanitizeFsrsCards(
@@ -38,6 +41,7 @@ function sanitizeFsrsCards(
   const entries = Object.entries(cards).slice(0, 200);
   const cleaned: Record<string, Record<string, unknown>> = {};
   for (const [key, card] of entries) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
     const safeCard: Record<string, unknown> = {
       phraseId: String(card.phraseId).slice(0, 64),
       due: String(card.due),
@@ -68,11 +72,12 @@ function sanitizeProgressForCloud(state: UserProgressState, uid: string) {
   const lastWordCheckInDate = sanitizeOptionalDate(state.lastWordCheckInDate);
 
   const safeCrowns: Record<string, number> = {};
-  for (const [k, v] of Object.entries(state.lessonCrowns).slice(0, 50)) {
+  for (const [k, v] of Object.entries(state.lessonCrowns).slice(0, 36)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
     safeCrowns[k.slice(0, 64)] = Math.max(0, Math.round(Number(v) || 0));
   }
 
-  const streakDays = Math.min(10000, Math.max(0, Math.round(state.streakDays || 0)));
+  const streakDays = Math.min(3650, Math.max(0, Math.round(state.streakDays || 0)));
 
   return {
     uid: uid.slice(0, 128),
@@ -86,18 +91,18 @@ function sanitizeProgressForCloud(state: UserProgressState, uid: string) {
     onboardingCompleted: Boolean(state.onboardingCompleted),
     streakDays,
     bestStreakDays: Math.min(
-      10000,
+      3650,
       Math.max(streakDays, Math.round(state.bestStreakDays || 0))
     ),
-    streakFreezes: Math.min(20, Math.max(0, Math.round(state.streakFreezes || 0))),
+    streakFreezes: Math.min(5, Math.max(0, Math.round(state.streakFreezes || 0))),
     lastActiveDate,
     lastLessonDate,
     lastReviewDate,
     lastWordCheckInDate,
-    mohars: Math.min(10000000, Math.max(0, Math.round(state.mohars || 0))),
-    completedLessons: state.completedLessons.slice(0, 50).map((s) => String(s).slice(0, 64)),
+    mohars: Math.min(1000000, Math.max(0, Math.round(state.mohars || 0))),
+    completedLessons: state.completedLessons.slice(0, 36).map((s) => String(s).slice(0, 64)),
     lessonCrowns: safeCrowns,
-    unlockedStickers: state.unlockedStickers.slice(0, 30).map((s) => String(s).slice(0, 64)),
+    unlockedStickers: state.unlockedStickers.slice(0, 12).map((s) => String(s).slice(0, 64)),
     fsrsCards: sanitizeFsrsCards(state.fsrsCards),
     totalExercisesSolved: Math.min(
       1000000,
