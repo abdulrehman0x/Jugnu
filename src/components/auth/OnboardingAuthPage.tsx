@@ -19,7 +19,6 @@ import {
   Eye,
   EyeOff,
   Layers,
-  Loader2,
   LogIn,
   Mail,
   Moon,
@@ -32,6 +31,7 @@ import { auth, googleProvider } from '../../lib/firebase';
 import { Dialect, ScaffoldingStage } from '../../types/learning';
 import {
   getWordOfTheDay,
+  hasWordAudioRecording,
   playPunjabiAccentAudio,
   stopPunjabiAccentAudio,
 } from '../../lib/aajDaLafzService';
@@ -80,6 +80,7 @@ interface OnboardingAuthPageProps {
   calmMode?: boolean;
   soundMuted?: boolean;
   onToggleCalmMode?: () => void;
+  onSelectScaffolding?: (stage: ScaffoldingStage) => void;
   onDismiss?: () => void;
   onCompletePersonalization: (prefs: OnboardingPreferences) => Promise<void> | void;
   onContinueAsGuest: (prefs: OnboardingPreferences) => void;
@@ -142,6 +143,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
   calmMode = false,
   soundMuted = false,
   onToggleCalmMode,
+  onSelectScaffolding,
   onDismiss,
   onCompletePersonalization,
   onContinueAsGuest,
@@ -162,10 +164,12 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
   const [showConsoleTip, setShowConsoleTip] = useState(false);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  const [wordAudioPhase, setWordAudioPhase] = useState<'idle' | 'loading' | 'playing'>('idle');
-  const [wordAudioHint, setWordAudioHint] = useState<string | null>(null);
+  const [wordAudioPlaying, setWordAudioPlaying] = useState(false);
 
   const { entry: sampleWord } = getWordOfTheDay(new Date());
+  const hasSampleAudio = hasWordAudioRecording(sampleWord.id, 'word', 'majhi');
+  const activeScriptOption =
+    SCRIPT_COMFORT_OPTIONS.find((o) => o.stage === scaffolding) ?? SCRIPT_COMFORT_OPTIONS[0];
 
   useEffect(() => {
     return () => {
@@ -173,19 +177,21 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
     };
   }, []);
 
-  const handlePlaySampleWord = () => {
+  const handleSelectScriptLevel = (stage: ScaffoldingStage) => {
     playSoftTapFeedback('tap', soundMuted);
-    setWordAudioHint(null);
-    void playPunjabiAccentAudio(sampleWord, {
+    setScaffolding(stage);
+    onSelectScaffolding?.(stage);
+  };
+
+  const handlePlaySampleWord = () => {
+    if (!hasSampleAudio) return;
+    playSoftTapFeedback('tap', soundMuted);
+    playPunjabiAccentAudio(sampleWord, {
       mode: 'word',
       dialect: 'majhi',
-      onLoading: () => setWordAudioPhase('loading'),
-      onStart: () => setWordAudioPhase('playing'),
-      onEnd: () => setWordAudioPhase('idle'),
-      onError: (msg) => {
-        setWordAudioPhase('idle');
-        setWordAudioHint(msg);
-      },
+      onStart: () => setWordAudioPlaying(true),
+      onEnd: () => setWordAudioPlaying(false),
+      onError: () => setWordAudioPlaying(false),
     });
   };
 
@@ -194,7 +200,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
     stopPunjabiAccentAudio();
     onContinueAsGuest({
       dialect: 'majhi',
-      scaffolding: 1,
+      scaffolding,
       learningGoal: 'A1',
     });
   };
@@ -260,7 +266,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
         onEmailAuthCreated?.(cred.user, {
           displayName: trimmedName,
           dialect: 'majhi',
-          scaffolding: 1,
+          scaffolding,
           learningGoal: 'A1',
         });
       } else {
@@ -438,47 +444,26 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
   }
 
   return (
-    <div className="relative z-10 min-h-screen flex flex-col items-center justify-center px-3 sm:px-6 py-5 sm:py-10">
-      {/* Top Action Strip: Back link (when reopened) + Calm mode toggle */}
-      <div className="w-full max-w-5xl mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          {canDismiss && onDismiss && (
-            <button
-              type="button"
-              onClick={() => {
-                playSoftTapFeedback('tap', soundMuted);
-                onDismiss();
-              }}
-              className="tactile-tile rounded-xl bg-[#FFFFFF] hover:bg-[#FEF3C7] min-h-[44px] px-4 py-2 text-sm font-extrabold text-[#1C1917] inline-flex items-center gap-2"
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Back to Unit 1 Preview</span>
-            </button>
-          )}
-        </div>
-
-        {onToggleCalmMode && (
+    <div className="relative z-10 min-h-screen flex flex-col items-center justify-center px-3 sm:px-6 py-6 sm:py-10">
+      {/* Only show Back button strip when reopened by a guest inside Unit 1 */}
+      {canDismiss && onDismiss && (
+        <div className="w-full max-w-5xl mb-3 sm:mb-4 flex items-center justify-start">
           <button
             type="button"
-            aria-pressed={calmMode}
             onClick={() => {
               playSoftTapFeedback('tap', soundMuted);
-              onToggleCalmMode();
+              onDismiss();
             }}
-            className="tactile-tile rounded-xl bg-[#FFFBEB] hover:bg-[#FFFFFF] min-h-[44px] px-3.5 py-2 text-sm font-extrabold text-[#1C1917] inline-flex items-center gap-2"
+            className="tactile-tile rounded-xl bg-[#FFFBEB] hover:bg-[#FFFFFF] min-h-[44px] px-4 py-2 text-sm font-extrabold text-[#1C1917] inline-flex items-center gap-2"
           >
-            {calmMode ? (
-              <Moon className="w-4 h-4 text-[#0F766E] shrink-0" aria-hidden="true" />
-            ) : (
-              <Sun className="w-4 h-4 text-[#B45309] shrink-0" aria-hidden="true" />
-            )}
-            <span>{calmMode ? 'Calm mode: On' : 'Calm mode'}</span>
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Back to Unit 1 Preview</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <main className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7 items-stretch">
-        {/* Card 1: Warm Landing Welcome + Playable Word Card + Main CTA beside Mascot */}
+        {/* Card 1: Warm Landing Welcome + Sample Word Card + Main CTA right beneath + Short Feature List */}
         <section
           aria-label="Try Jugnu Punjabi"
           className="lg:col-span-6 tactile-card rounded-3xl overflow-hidden bg-[#FFFBEB] flex flex-col justify-between h-full"
@@ -486,11 +471,11 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
           <div>
             <div className="h-2 w-full truck-art-ribbon border-b-2 border-[#1C1917]" aria-hidden="true" />
             <div className="p-5 sm:p-7 space-y-5">
-              {/* Brand Lockup with Animated Firefly + Aligned Nastaliq */}
+              {/* Brand Lockup with Firefly Logo + Aligned Nastaliq */}
               <div className="flex items-center justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <p className="text-sm font-extrabold text-[#9D174D]">
-                    Pakistani Punjabi · Shahmukhi &amp; Audio
+                    Pakistani Punjabi · Shahmukhi
                   </p>
                   <h1 className="overflow-visible">
                     <JugnuWordmark calmMode={calmMode} size="lg" />
@@ -499,30 +484,29 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                 <KashiArchCrest className="hidden md:block shrink-0" />
               </div>
 
-              {/* One Emotional Intro Line */}
-              <p className="text-base font-bold text-[#1C1917] leading-snug">
-                Speak the Punjabi your elders smile to hear—over warm dhabas and chai.
+              {/* One Emotional Tagline */}
+              <p className="text-base sm:text-lg font-extrabold text-[#1C1917] leading-snug">
+                Speak the Punjabi your elders love to hear.
               </p>
 
-              {/* Playable Word Card with Real Audio */}
+              {/* Word Card: Play button shown ONLY if real public/audio recording exists; otherwise phonetic only */}
               <div
-                aria-label={`Playable Punjabi word card: ${sampleWord.roman}`}
+                aria-label={`Punjabi word card: ${sampleWord.roman}`}
                 className="rounded-2xl border-2 border-[#1C1917] bg-[#FFFFFF] p-4 sm:p-5 space-y-3"
               >
                 <div className="flex items-center justify-between gap-3 overflow-visible">
-                  <div className="min-w-0 space-y-0.5">
+                  <div className="min-w-0 space-y-1">
                     <p className="text-xs font-extrabold uppercase tracking-wider text-[#0F766E]">
-                      Hear a real Punjabi word
+                      Today’s Punjabi word
                     </p>
                     <p className="text-xl font-black text-[#1C1917]">
-                      {sampleWord.roman}{' '}
-                      <span className="text-sm font-bold font-mono text-[#44403C]">
-                        /{sampleWord.phonetic}/
-                      </span>
+                      {scaffolding !== 3 ? sampleWord.roman : sampleWord.english}
                     </p>
-                    <p className="text-sm font-semibold text-[#44403C]">
-                      {sampleWord.english}
-                    </p>
+                    {scaffolding !== 3 && (
+                      <p className="text-sm font-semibold text-[#44403C]">
+                        {sampleWord.english}
+                      </p>
+                    )}
                   </div>
 
                   <p
@@ -530,83 +514,74 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                     lang="pa-Arab"
                     className="nastaliq-compact text-3xl sm:text-4xl text-[#1C1917] font-normal shrink-0 px-1"
                   >
-                    {sampleWord.shahmukhiVoweled}
+                    {scaffolding === 1 ? sampleWord.shahmukhiVoweled : sampleWord.shahmukhiPlain}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={handlePlaySampleWord}
-                    disabled={wordAudioPhase === 'loading'}
-                    className={`tactile-tile rounded-xl min-h-[44px] px-4 py-2 text-sm font-extrabold inline-flex items-center gap-2 whitespace-nowrap ${
-                      wordAudioPhase !== 'idle'
-                        ? 'bg-[#0F766E] text-white'
-                        : 'bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#1C1917]'
-                    }`}
-                  >
-                    {wordAudioPhase === 'loading' ? (
-                      <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
-                    ) : (
+                  {hasSampleAudio ? (
+                    <button
+                      type="button"
+                      onClick={handlePlaySampleWord}
+                      className={`tactile-tile rounded-xl min-h-[44px] px-4 py-2 text-sm font-extrabold inline-flex items-center gap-2 whitespace-nowrap ${
+                        wordAudioPlaying
+                          ? 'bg-[#0F766E] text-white'
+                          : 'bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#1C1917]'
+                      }`}
+                    >
                       <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>
-                      {wordAudioPhase === 'loading'
-                        ? 'Loading audio...'
-                        : wordAudioPhase === 'playing'
-                          ? 'Playing audio...'
-                          : 'Play audio'}
+                      <span>{wordAudioPlaying ? 'Playing audio...' : 'Play audio'}</span>
+                    </button>
+                  ) : (
+                    <span className="text-sm font-bold font-mono text-[#0F766E]">
+                      /{sampleWord.phonetic}/
                     </span>
-                  </button>
+                  )}
 
                   <span className="text-sm font-bold text-[#44403C]">
-                    Majhi · Easy mode
+                    Majhi · {activeScriptOption.label} mode
                   </span>
                 </div>
-
-                {wordAudioHint && (
-                  <p role="status" className="text-sm font-bold text-[#9A3412]">
-                    {wordAudioHint}
-                  </p>
-                )}
               </div>
 
-              {/* Short Plain-Language Feature List */}
-              <ul className="space-y-2.5 text-sm sm:text-base font-bold text-[#1C1917]">
-                <li className="flex items-start gap-2.5">
-                  <BookOpen className="w-4 h-4 text-[#C2410C] shrink-0 mt-1" aria-hidden="true" />
-                  <span>36 short lessons for everyday Pakistani Punjabi</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Layers className="w-4 h-4 text-[#0F766E] shrink-0 mt-1" aria-hidden="true" />
-                  <span>Smart memory cards so new phrases stick naturally</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Award className="w-4 h-4 text-[#9D174D] shrink-0 mt-1" aria-hidden="true" />
-                  <span>Collectible stickers as you learn to read the script</span>
-                </li>
-              </ul>
+              {/* Primary CTA + Ustad Mascot Directly Under the Word Card */}
+              <div className="rounded-2xl border-2 border-[#1C1917]/15 bg-[#FEF3C7]/65 p-3.5 sm:p-4">
+                <div className="flex items-center gap-3 sm:gap-4">
+                  <UstadMascot mood="toast" size="sm" />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={handleTryLesson1}
+                      className="w-full tactile-btn rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white min-h-[52px] px-4 py-3 text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2"
+                    >
+                      <span>Try Lesson 1, no signup</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </button>
+                    <p className="text-xs sm:text-sm font-bold text-[#44403C]">
+                      Opens Unit 1 preview in Majhi &amp; {activeScriptOption.label} mode.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Mascot beside Main CTA Button */}
-          <div className="px-5 sm:px-7 pb-6 pt-3 border-t-2 border-[#1C1917]/15 bg-[#FEF3C7]/45">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <UstadMascot mood="toast" size="sm" />
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <button
-                  type="button"
-                  onClick={handleTryLesson1}
-                  className="w-full tactile-btn rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white min-h-[52px] px-4 py-3 text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2"
-                >
-                  <span>Try Lesson 1, no signup</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                </button>
-                <p className="text-xs sm:text-sm font-bold text-[#44403C]">
-                  Opens Unit 1 preview in Majhi &amp; Easy mode.
-                </p>
-              </div>
-            </div>
+          {/* Short Plain-Language Feature List */}
+          <div className="px-5 sm:px-7 py-5 border-t-2 border-[#1C1917]/15 bg-[#FEF3C7]/35">
+            <ul className="space-y-2.5 text-sm sm:text-base font-bold text-[#1C1917]">
+              <li className="flex items-start gap-2.5">
+                <BookOpen className="w-4 h-4 text-[#C2410C] shrink-0 mt-1" aria-hidden="true" />
+                <span>36 short lessons for everyday Pakistani Punjabi</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <Layers className="w-4 h-4 text-[#0F766E] shrink-0 mt-1" aria-hidden="true" />
+                <span>Smart memory cards so new phrases stick naturally</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <Award className="w-4 h-4 text-[#9D174D] shrink-0 mt-1" aria-hidden="true" />
+                <span>Collectible stickers as you learn to read the script</span>
+              </li>
+            </ul>
           </div>
         </section>
 
@@ -950,37 +925,72 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
             </div>
           </div>
 
-          {/* Grounded Footer Area to Keep Card Heights Balanced & Explain Defaults */}
+          {/* Selectable Script Comfort Levels (Easy / Medium / Expert) */}
           <div className="px-5 sm:px-7 py-5 bg-[#FFFBEB] border-t-2 border-[#1C1917]/15 space-y-3">
             <div className="flex items-start gap-2.5">
               <Sparkles className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
               <p className="text-sm font-semibold text-[#44403C] leading-relaxed">
-                Starts in <strong className="text-[#1C1917]">Majhi</strong> &amp;{' '}
-                <strong className="text-[#1C1917]">Easy</strong>. Switch dialect or script level anytime in Settings after Lesson 1:
+                Pick how you read the script in <strong className="text-[#1C1917]">Majhi</strong> (switch dialect or level anytime in Settings):
               </p>
             </div>
-            <div className="space-y-1.5 pt-0.5">
-              {SCRIPT_COMFORT_OPTIONS.map((opt) => (
-                <div
-                  key={opt.stage}
-                  className={`rounded-xl border px-3 py-2 flex items-baseline gap-2.5 ${
-                    opt.stage === 1
-                      ? 'border-[#0F766E] bg-[#CCFBF1]/60'
-                      : 'border-[#1C1917]/20 bg-[#FFFFFF]'
-                  }`}
-                >
-                  <span className="text-sm font-black text-[#1C1917] shrink-0 min-w-[60px]">
-                    {opt.label}
-                  </span>
-                  <span className="text-xs sm:text-sm font-semibold text-[#44403C] leading-snug">
-                    {opt.description}
-                  </span>
-                </div>
-              ))}
+            <div className="space-y-2 pt-0.5" role="group" aria-label="Choose starting script mode">
+              {SCRIPT_COMFORT_OPTIONS.map((opt) => {
+                const selected = scaffolding === opt.stage;
+                return (
+                  <button
+                    key={opt.stage}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => handleSelectScriptLevel(opt.stage)}
+                    className={`w-full text-start rounded-xl border-2 px-3.5 py-2.5 min-h-[48px] flex items-baseline justify-between gap-2.5 transition-colors ${
+                      selected
+                        ? 'border-[#0F766E] bg-[#CCFBF1]/80'
+                        : 'border-[#1C1917]/20 bg-[#FFFFFF] hover:bg-[#FEF3C7]/60'
+                    }`}
+                  >
+                    <span className="flex items-baseline gap-2.5 min-w-0">
+                      <span className="text-sm font-black text-[#1C1917] shrink-0 min-w-[60px]">
+                        {opt.label}
+                      </span>
+                      <span className="text-xs sm:text-sm font-semibold text-[#44403C] leading-snug">
+                        {opt.description}
+                      </span>
+                    </span>
+                    {selected && (
+                      <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0 self-center" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
       </main>
+
+      {/* Quiet Dusk Footer with Calm Mode Control */}
+      <footer className="w-full max-w-5xl mt-5 sm:mt-6 px-4 py-2.5 rounded-2xl bg-[#161024]/82 backdrop-blur-sm border border-[#FEF3C7]/25 text-[#FEF3C7] flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs sm:text-sm font-bold text-[#FEF3C7]/90">
+          جُگنو · Jugnu — Pakistani Punjabi (Majhi &amp; Pothohari)
+        </span>
+        {onToggleCalmMode && (
+          <button
+            type="button"
+            aria-pressed={calmMode}
+            onClick={() => {
+              playSoftTapFeedback('tap', soundMuted);
+              onToggleCalmMode();
+            }}
+            className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#271C3A] hover:bg-[#362750] border border-[#FEF3C7]/35 text-xs sm:text-sm font-extrabold text-[#FEF3C7] inline-flex items-center gap-2 transition-colors"
+          >
+            {calmMode ? (
+              <Moon className="w-4 h-4 text-[#FDE047] shrink-0" aria-hidden="true" />
+            ) : (
+              <Sun className="w-4 h-4 text-[#FDE047] shrink-0" aria-hidden="true" />
+            )}
+            <span>{calmMode ? 'Calm mode: On' : 'Calm mode: Off'}</span>
+          </button>
+        )}
+      </footer>
     </div>
   );
 };

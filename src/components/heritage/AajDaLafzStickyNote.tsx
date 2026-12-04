@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Loader2,
   Music,
 } from 'lucide-react';
 import { Dialect, ScaffoldingStage } from '../../types/learning';
@@ -17,6 +16,7 @@ import {
   getLocalDateKey,
   getTimeUntilLocalMidnight,
   getWordOfTheDay,
+  hasWordAudioRecording,
   playPunjabiAccentAudio,
   stopPunjabiAccentAudio,
 } from '../../lib/aajDaLafzService';
@@ -42,9 +42,8 @@ export const AajDaLafzStickyNote: React.FC<AajDaLafzStickyNoteProps> = ({
   const panelId = useId();
   const [now, setNow] = useState<Date>(() => new Date());
   const [challengeOpen, setChallengeOpen] = useState(false);
-  const [audioPhase, setAudioPhase] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [audioPlaying, setAudioPlaying] = useState(false);
   const [activeAudioMode, setActiveAudioMode] = useState<LafzAudioMode>('word');
-  const [audioHint, setAudioHint] = useState<string | null>(null);
   const [justCheckedIn, setJustCheckedIn] = useState(false);
   const [dholPlayedOnCheckIn, setDholPlayedOnCheckIn] = useState(false);
 
@@ -60,21 +59,20 @@ export const AajDaLafzStickyNote: React.FC<AajDaLafzStickyNoteProps> = ({
   const { entry, dayNumber, totalWords } = getWordOfTheDay(now);
   const countdown = getTimeUntilLocalMidnight(now);
   const todayKey = getLocalDateKey(now);
+  const hasWordRecording = hasWordAudioRecording(entry.id, 'word', dialect);
+  const hasExampleRecording = hasWordAudioRecording(entry.id, 'example', dialect);
 
   const handlePlayAudio = (mode: LafzAudioMode = 'word') => {
+    const available = mode === 'example' ? hasExampleRecording : hasWordRecording;
+    if (!available) return;
     playSoftTapFeedback('tap', soundMuted);
-    setAudioHint(null);
     setActiveAudioMode(mode);
-    void playPunjabiAccentAudio(entry, {
+    playPunjabiAccentAudio(entry, {
       mode,
       dialect,
-      onLoading: () => setAudioPhase('loading'),
-      onStart: () => setAudioPhase('playing'),
-      onEnd: () => setAudioPhase('idle'),
-      onError: (msg) => {
-        setAudioPhase('idle');
-        setAudioHint(msg);
-      },
+      onStart: () => setAudioPlaying(true),
+      onEnd: () => setAudioPlaying(false),
+      onError: () => setAudioPlaying(false),
     });
   };
 
@@ -170,52 +168,40 @@ export const AajDaLafzStickyNote: React.FC<AajDaLafzStickyNoteProps> = ({
             </p>
           </div>
 
-          <div aria-live="polite" className="space-y-1.5">
-            {audioPhase !== 'idle' && (
+          {audioPlaying && (
+            <div aria-live="polite">
               <p className="text-center text-xs font-extrabold text-[#0F766E] bg-[#FFFBEB] rounded-xl px-3 py-1.5 border border-[#1C1917]/25">
-                {audioPhase === 'loading'
-                  ? `Preparing ${dialect === 'pothohari' ? 'Pothohari' : 'Lahori Majhi'} pronunciation...`
-                  : `Playing Punjabi audio: “${activeAudioMode === 'example' ? entry.exampleRoman : entry.roman}”`}
+                {`Playing Punjabi audio: “${activeAudioMode === 'example' ? entry.exampleRoman : entry.roman}”`}
               </p>
-            )}
-            {audioHint && (
-              <p className="text-center text-xs font-bold text-[#9A3412] bg-[#FFFBEB] rounded-xl px-3 py-1.5 border border-[#1C1917]/25">
-                {audioHint}
-              </p>
-            )}
-          </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => handlePlayAudio('word')}
-              disabled={audioPhase === 'loading' && activeAudioMode === 'word'}
-              className={`tactile-tile rounded-xl min-h-[44px] px-3.5 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap ${
-                audioPhase !== 'idle' && activeAudioMode === 'word'
-                  ? 'bg-[#0F766E] text-white'
-                  : 'bg-[#FFFBEB] hover:bg-[#FFFFFF] text-[#1C1917]'
-              }`}
-            >
-              {audioPhase === 'loading' && activeAudioMode === 'word' ? (
-                <Loader2 className="w-4 h-4 shrink-0 animate-spin text-white" aria-hidden="true" />
-              ) : (
+            {hasWordRecording && (
+              <button
+                type="button"
+                onClick={() => handlePlayAudio('word')}
+                className={`tactile-tile rounded-xl min-h-[44px] px-3.5 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  audioPlaying && activeAudioMode === 'word'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-[#FFFBEB] hover:bg-[#FFFFFF] text-[#1C1917]'
+                }`}
+              >
                 <Volume2
                   className={`w-4 h-4 shrink-0 ${
-                    audioPhase === 'playing' && activeAudioMode === 'word'
+                    audioPlaying && activeAudioMode === 'word'
                       ? 'text-white'
                       : 'text-[#0F766E]'
                   }`}
                   aria-hidden="true"
                 />
-              )}
-              <span>
-                {audioPhase === 'loading' && activeAudioMode === 'word'
-                  ? 'Loading Audio...'
-                  : audioPhase === 'playing' && activeAudioMode === 'word'
+                <span>
+                  {audioPlaying && activeAudioMode === 'word'
                     ? 'Playing Audio...'
                     : 'Play Audio Pronunciation'}
-              </span>
-            </button>
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -296,29 +282,24 @@ export const AajDaLafzStickyNote: React.FC<AajDaLafzStickyNoteProps> = ({
                       <span className="text-xs font-extrabold text-[#BE185D]">
                         {dialect === 'pothohari' ? 'Pothohari Accent' : 'Lahori Majhi Accent'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handlePlayAudio('example')}
-                        disabled={audioPhase === 'loading' && activeAudioMode === 'example'}
-                        className={`rounded-xl border border-[#1C1917] min-h-[44px] px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                          audioPhase !== 'idle' && activeAudioMode === 'example'
-                            ? 'bg-[#0F766E] text-white'
-                            : 'bg-[#FFFFFF] hover:bg-[#FEF3C7] text-[#0F766E]'
-                        }`}
-                      >
-                        {audioPhase === 'loading' && activeAudioMode === 'example' ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                        ) : (
+                      {hasExampleRecording && (
+                        <button
+                          type="button"
+                          onClick={() => handlePlayAudio('example')}
+                          className={`rounded-xl border border-[#1C1917] min-h-[44px] px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                            audioPlaying && activeAudioMode === 'example'
+                              ? 'bg-[#0F766E] text-white'
+                              : 'bg-[#FFFFFF] hover:bg-[#FEF3C7] text-[#0F766E]'
+                          }`}
+                        >
                           <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        )}
-                        <span>
-                          {audioPhase === 'loading' && activeAudioMode === 'example'
-                            ? 'Loading...'
-                            : audioPhase === 'playing' && activeAudioMode === 'example'
+                          <span>
+                            {audioPlaying && activeAudioMode === 'example'
                               ? 'Playing...'
                               : 'Hear Example'}
-                        </span>
-                      </button>
+                          </span>
+                        </button>
+                      )}
                     </div>
                     <p
                       dir="rtl"

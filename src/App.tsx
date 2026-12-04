@@ -53,7 +53,7 @@ import {
 import { loadCalmMode, saveCalmMode } from './lib/calmMode';
 import { syncLeaderboardEntry } from './lib/leaderboardService';
 import { AajDaLafzMobileModal } from './components/heritage/AajDaLafzMobileModal';
-import { MarginFireflies } from './components/heritage/JugnuBrand';
+import { DuskLandingScene, MarginFireflies } from './components/heritage/JugnuBrand';
 import type { OnboardingPreferences } from './components/auth/OnboardingAuthPage';
 
 const OnboardingAuthPage = lazy(() =>
@@ -746,8 +746,16 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={calmMode ? 'always' : 'user'}>
-      <div className={`min-h-screen flex flex-col text-[#1C1917] ${calmMode ? 'calm-mode' : ''}`}>
-        <MarginFireflies calmMode={calmMode} />
+      <div
+        className={`min-h-screen flex flex-col text-[#1C1917] ${
+          shouldShowOnboarding ? 'bg-[#161024]' : ''
+        } ${calmMode ? 'calm-mode' : ''}`}
+      >
+        {shouldShowOnboarding ? (
+          <DuskLandingScene calmMode={calmMode} />
+        ) : (
+          <MarginFireflies calmMode={calmMode} />
+        )}
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-[#1C1917] focus:text-white focus:px-4 focus:py-2.5 focus:text-sm focus:font-extrabold"
@@ -755,7 +763,7 @@ export default function App() {
           Skip to main content
         </a>
         {!authReady ? (
-          <div className="min-h-screen flex items-center justify-center p-6">
+          <div className="relative z-10 min-h-screen flex items-center justify-center p-6">
             <div className="tactile-card rounded-3xl px-8 py-6 bg-[#FFFFFF] text-center space-y-2">
               <p dir="rtl" lang="pa-Arab" className="nastaliq-compact text-2xl text-[#BE185D]">
                 جی آیاں نُوں
@@ -776,6 +784,7 @@ export default function App() {
               calmMode={calmMode}
               soundMuted={soundMuted}
               onToggleCalmMode={handleToggleCalmMode}
+              onSelectScaffolding={handleChangeScaffolding}
               onDismiss={() => setShowAuthModalView(false)}
               onCompletePersonalization={handleCompletePersonalization}
               onContinueAsGuest={handleContinueAsGuest}

@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Coins,
   Layers,
-  Loader2,
   Lock,
   ShieldCheck,
   Sparkles,
@@ -14,6 +13,7 @@ import {
 import { Dialect, Lesson, ScaffoldingStage } from '../../types/learning';
 import {
   getWordOfTheDay,
+  hasWordAudioRecording,
   playPunjabiAccentAudio,
 } from '../../lib/aajDaLafzService';
 import { playSoftDholCompletion, playSoftTapFeedback } from '../../lib/soundEffects';
@@ -72,8 +72,9 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
   onOpenFinishSummary,
   onRequireAuth,
 }) => {
-  const [audioPhase, setAudioPhase] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [audioPlaying, setAudioPlaying] = useState(false);
   const { entry } = getWordOfTheDay(new Date());
+  const hasWordRecording = hasWordAudioRecording(entry.id, 'word', dialect);
 
   const tasksDone =
     (lessonDoneToday ? 1 : 0) + (reviewDoneToday ? 1 : 0) + (wordDoneToday ? 1 : 0);
@@ -87,14 +88,14 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
   const dashOffset = circumference * (1 - progressFraction);
 
   const handlePlayTodayWord = () => {
+    if (!hasWordRecording) return;
     playSoftTapFeedback('tap', soundMuted);
-    void playPunjabiAccentAudio(entry, {
+    playPunjabiAccentAudio(entry, {
       mode: 'word',
       dialect,
-      onLoading: () => setAudioPhase('loading'),
-      onStart: () => setAudioPhase('playing'),
-      onEnd: () => setAudioPhase('idle'),
-      onError: () => setAudioPhase('idle'),
+      onStart: () => setAudioPlaying(true),
+      onEnd: () => setAudioPlaying(false),
+      onError: () => setAudioPlaying(false),
     });
   };
 
@@ -379,6 +380,11 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
                 <p className="text-sm font-extrabold text-[#1C1917] truncate">
                   {entry.roman} · <span className="font-semibold text-[#57534E]">{entry.english}</span>
                 </p>
+                {!hasWordRecording && (
+                  <p className="text-xs font-mono font-bold text-[#44403C]">
+                    /{entry.phonetic}/
+                  </p>
+                )}
               </div>
               <span
                 dir="rtl"
@@ -389,20 +395,17 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handlePlayTodayWord}
-                disabled={audioPhase === 'loading'}
-                aria-label={`Play Punjabi pronunciation for ${entry.roman}`}
-                className="tactile-tile min-h-[44px] px-3 rounded-xl bg-[#CCFBF1] hover:bg-[#99F6E4] text-xs font-extrabold text-[#0F766E] inline-flex items-center gap-1.5 shrink-0"
-              >
-                {audioPhase === 'loading' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
+              {hasWordRecording && (
+                <button
+                  type="button"
+                  onClick={handlePlayTodayWord}
+                  aria-label={`Play Punjabi pronunciation for ${entry.roman}`}
+                  className="tactile-tile min-h-[44px] px-3 rounded-xl bg-[#CCFBF1] hover:bg-[#99F6E4] text-xs font-extrabold text-[#0F766E] inline-flex items-center gap-1.5 shrink-0"
+                >
                   <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>Hear</span>
-              </button>
+                  <span>{audioPlaying ? 'Playing' : 'Hear'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={wordDoneToday}

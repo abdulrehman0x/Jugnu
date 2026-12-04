@@ -99,28 +99,54 @@ export function getTimeUntilLocalMidnight(now: Date = new Date()): {
 export type LafzAudioMode = 'word' | 'example';
 export type LafzAudioDialect = 'majhi' | 'pothohari';
 
-const clientAudioBufferCache = new Map<string, ArrayBuffer>();
-const clientAudioUrlCache = new Map<string, string>();
+export interface RecordedAudioSources {
+  mp3: string;
+  ogg?: string;
+  m4a?: string;
+}
+
+/**
+ * Manifest of verified native Pakistani Punjabi recordings stored under public/audio/.
+ * Add entries only when real <id>.mp3 + <id>.ogg or <id>.m4a files exist in public/audio/.
+ * When an entry has no recording here, UI hides Play buttons and displays phonetic spelling only.
+ */
+export const LAFZ_AUDIO_RECORDINGS: Readonly<Record<string, RecordedAudioSources>> = {};
+
 let activeAudioElement: HTMLAudioElement | null = null;
-let activeBufferSource: AudioBufferSourceNode | null = null;
-let sharedPlaybackCtx: AudioContext | null = null;
 let activePlaybackSeq = 0;
 
-function ensureUnlockedAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const Ctx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return null;
-  if (!sharedPlaybackCtx) {
-    sharedPlaybackCtx = new Ctx();
+function getRecordingKey(
+  entryId: string,
+  mode: LafzAudioMode,
+  dialect: LafzAudioDialect
+): string[] {
+  return [
+    `${entryId}-${dialect}-${mode}`,
+    `${entryId}-${mode}`,
+    ...(mode === 'word' ? [`${entryId}-${dialect}`, entryId] : []),
+  ];
+}
+
+export function getWordAudioSources(
+  entryId: string,
+  mode: LafzAudioMode = 'word',
+  dialect: LafzAudioDialect = 'majhi'
+): RecordedAudioSources | null {
+  for (const key of getRecordingKey(entryId, mode, dialect)) {
+    const sources = LAFZ_AUDIO_RECORDINGS[key];
+    if (sources?.mp3 && (sources.ogg || sources.m4a)) {
+      return sources;
+    }
   }
-  if (sharedPlaybackCtx.state === 'suspended') {
-    void sharedPlaybackCtx.resume().catch(() => {
-      // ignore resume error when blocked
-    });
-  }
-  return sharedPlaybackCtx;
+  return null;
+}
+
+export function hasWordAudioRecording(
+  entryId: string,
+  mode: LafzAudioMode = 'word',
+  dialect: LafzAudioDialect = 'majhi'
+): boolean {
+  return getWordAudioSources(entryId, mode, dialect) !== null;
 }
 
 export function stopPunjabiAccentAudio(): void {
@@ -134,102 +160,14 @@ export function stopPunjabiAccentAudio(): void {
     }
     activeAudioElement = null;
   }
-  if (activeBufferSource) {
-    try {
-      activeBufferSource.stop();
-      activeBufferSource.disconnect();
-    } catch {
-      // ignore cleanup error
-    }
-    activeBufferSource = null;
-  }
 }
 
-async function fetchPunjabiAudioWithRetry(
-  entryId: string,
-  mode: LafzAudioMode,
-  dialect: LafzAudioDialect
-): Promise<Response> {
-  const payload = JSON.stringify({
-    lafzId: entryId,
-    mode,
-    dialect,
-  });
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const response = await fetch('/api/tts/punjabi', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: payload,
-      });
-
-      if (
-        attempt === 0 &&
-        (response.status === 502 || response.status === 503 || response.status === 504)
-      ) {
-        await new Promise((r) => window.setTimeout(r, 550));
-        continue;
-      }
-      return response;
-    } catch (err) {
-      if (attempt === 0) {
-        await new Promise((r) => window.setTimeout(r, 550));
-        continue;
-      }
-      throw err;
-    }
-  }
-
-  return fetch('/api/tts/punjabi', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: payload,
-  });
-}
-
-async function playViaAudioContext(
-  ctx: AudioContext,
-  wavBytes: ArrayBuffer,
-  seq: number,
-  onStart?: () => void,
-  onEnd?: () => void
-): Promise<boolean> {
-  try {
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
-    }
-    const decoded = await ctx.decodeAudioData(wavBytes.slice(0));
-    if (seq !== activePlaybackSeq) return true;
-
-    const source = ctx.createBufferSource();
-    source.buffer = decoded;
-    source.connect(ctx.destination);
-    activeBufferSource = source;
-
-    source.onended = () => {
-      if (activeBufferSource === source) {
-        activeBufferSource = null;
-      }
-      if (seq === activePlaybackSeq) {
-        onEnd?.();
-      }
-    };
-
-    onStart?.();
-    source.start(0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Play authentic Pakistani Punjabi-accented pronunciation via server-side Gemini TTS */
-export async function playPunjabiAccentAudio(
+/**
+ * Play authentic native Pakistani Punjabi recording from public/audio/ (.mp3 + .ogg/.m4a)
+ * synchronously inside the user-gesture click handler.
+ * Never falls back to text-to-speech from another language.
+ */
+export function playPunjabiAccentAudio(
   entry: AajDaLafzEntry,
   options: {
     mode?: LafzAudioMode;
@@ -239,98 +177,92 @@ export async function playPunjabiAccentAudio(
     onEnd?: () => void;
     onError?: (message: string) => void;
   }
-): Promise<void> {
+): void {
   if (typeof window === 'undefined') return;
 
   const mode: LafzAudioMode = options.mode === 'example' ? 'example' : 'word';
   const dialect: LafzAudioDialect =
     options.dialect === 'pothohari' ? 'pothohari' : 'majhi';
-  const cacheKey = `${entry.id}:${mode}:${dialect}`;
 
-  // Prime AudioContext synchronously inside user gesture so delayed async playback works on mobile
-  const unlockedCtx = ensureUnlockedAudioContext();
+  const sources = getWordAudioSources(entry.id, mode, dialect);
+  if (!sources) {
+    console.info('[Jugnu Audio] No native recording registered for word:', {
+      entryId: entry.id,
+      mode,
+      dialect,
+      expectedPaths: [`/audio/${entry.id}.mp3`, `/audio/${entry.id}.ogg`],
+    });
+    options.onEnd?.();
+    return;
+  }
 
   stopPunjabiAccentAudio();
   const seq = activePlaybackSeq;
 
-  try {
-    let audioUrl = clientAudioUrlCache.get(cacheKey);
-    let audioBytes = clientAudioBufferCache.get(cacheKey);
+  const candidateUrls = [sources.mp3, sources.ogg, sources.m4a].filter(
+    (u): u is string => Boolean(u)
+  );
+  console.info('[Jugnu Audio] Play audio clicked — candidate URLs:', candidateUrls);
 
-    if (!audioUrl || !audioBytes) {
-      options.onLoading?.();
-      const response = await fetchPunjabiAudioWithRetry(entry.id, mode, dialect);
+  const audio = document.createElement('audio');
+  audio.preload = 'auto';
 
-      if (seq !== activePlaybackSeq) return;
+  const appendSource = (src: string | undefined, type: string) => {
+    if (!src) return;
+    const sourceEl = document.createElement('source');
+    sourceEl.src = src;
+    sourceEl.type = type;
+    audio.appendChild(sourceEl);
+  };
 
-      if (!response.ok) {
-        let errorMessage = 'Unable to load Punjabi accent audio right now.';
-        try {
-          const payload = (await response.json()) as { error?: string };
-          if (payload?.error) errorMessage = payload.error;
-        } catch {
-          // ignore non-JSON error body
-        }
-        options.onEnd?.();
-        options.onError?.(`${errorMessage} (Phonetic: /${entry.phonetic}/)`);
-        return;
-      }
+  appendSource(sources.ogg, 'audio/ogg');
+  appendSource(sources.m4a, 'audio/mp4');
+  appendSource(sources.mp3, 'audio/mpeg');
 
-      audioBytes = await response.arrayBuffer();
-      if (seq !== activePlaybackSeq) return;
-      const wavBlob = new Blob([audioBytes], { type: 'audio/wav' });
-      audioUrl = URL.createObjectURL(wavBlob);
-      clientAudioBufferCache.set(cacheKey, audioBytes);
-      clientAudioUrlCache.set(cacheKey, audioUrl);
+  activeAudioElement = audio;
+
+  const reportPlaybackFailure = (err: unknown) => {
+    const failedUrl = audio.currentSrc || sources.mp3;
+    const mediaErr = audio.error
+      ? { code: audio.error.code, message: audio.error.message }
+      : null;
+    console.error('[Jugnu Audio] Playback failed:', {
+      url: failedUrl,
+      candidateUrls,
+      mediaError: mediaErr,
+      error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    });
+    if (activeAudioElement === audio) {
+      activeAudioElement = null;
     }
-
-    const audio = new Audio(audioUrl);
-    activeAudioElement = audio;
-
-    audio.onended = () => {
-      if (activeAudioElement === audio) {
-        activeAudioElement = null;
-      }
-      if (seq === activePlaybackSeq) {
-        options.onEnd?.();
-      }
-    };
-
-    audio.onerror = () => {
-      if (activeAudioElement === audio) {
-        activeAudioElement = null;
-      }
-      clientAudioUrlCache.delete(cacheKey);
-      if (seq === activePlaybackSeq) {
-        options.onEnd?.();
-        options.onError?.(`Audio playback failed. Phonetic guide: /${entry.phonetic}/`);
-      }
-    };
-
-    try {
-      options.onStart?.();
-      await audio.play();
-    } catch {
-      if (activeAudioElement === audio) {
-        activeAudioElement = null;
-      }
-      if (unlockedCtx && audioBytes) {
-        const played = await playViaAudioContext(
-          unlockedCtx,
-          audioBytes,
-          seq,
-          options.onStart,
-          options.onEnd
-        );
-        if (played) return;
-      }
-      throw new Error('Playback blocked');
-    }
-  } catch {
     if (seq === activePlaybackSeq) {
       options.onEnd?.();
-      options.onError?.(`Voice request failed. Phonetic guide: /${entry.phonetic}/`);
+      options.onError?.(`Unable to play ${failedUrl}`);
     }
+  };
+
+  audio.onended = () => {
+    if (activeAudioElement === audio) {
+      activeAudioElement = null;
+    }
+    if (seq === activePlaybackSeq) {
+      options.onEnd?.();
+    }
+  };
+
+  audio.onerror = () => {
+    reportPlaybackFailure(new Error('HTMLAudioElement media error'));
+  };
+
+  try {
+    options.onStart?.();
+    const playResult = audio.play();
+    if (playResult && typeof playResult.catch === 'function') {
+      playResult.catch((err: unknown) => {
+        reportPlaybackFailure(err);
+      });
+    }
+  } catch (err) {
+    reportPlaybackFailure(err);
   }
 }
-
