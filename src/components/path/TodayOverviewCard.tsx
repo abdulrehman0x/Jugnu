@@ -182,7 +182,7 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
           }}
           className="tactile-btn w-full sm:w-auto rounded-xl bg-[#0F766E] hover:bg-[#0D9488] text-white min-h-[48px] px-6 py-3 text-sm font-extrabold inline-flex items-center justify-center gap-2 whitespace-nowrap"
         >
-          <span>{dueCount > 0 ? `Review ${dueCount} Due Cards` : 'Open Review Deck'}</span>
+          <span>{dueCount > 0 ? `Review ${dueCount} Memory Cards` : 'Open Memory Cards'}</span>
           <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
         </button>
       );
@@ -324,7 +324,7 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0F766E]">
                 <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>2. Memory Reviews</span>
+                <span>2. Memory Cards</span>
               </span>
               <span className="text-xs font-extrabold tabular-nums text-[#0F766E]">
                 {dueCount} due
@@ -338,10 +338,10 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
                     ? `${dueCount} phrase${dueCount === 1 ? '' : 's'} ready`
                     : '0 cards due yet'}
               </p>
-              <p className="text-xs font-medium text-[#57534E]">
+              <p className="text-xs font-medium text-[#44403C]">
                 {dueCount > 0
-                  ? 'Clear your FSRS queue to earn Mohars'
-                  : 'Finish a lesson or browse phrases in Deck'}
+                  ? 'Practice your memory cards to earn Mohars'
+                  : 'Finish a lesson or browse phrases in Memory Cards'}
               </p>
             </div>
             <button
@@ -352,7 +352,7 @@ export const TodayOverviewCard: React.FC<TodayOverviewCardProps> = ({
               }}
               className="tactile-tile min-h-[44px] rounded-xl bg-[#CCFBF1] hover:bg-[#99F6E4] px-3 py-1.5 text-xs font-extrabold text-[#0F766E] text-center"
             >
-              {dueCount > 0 ? `Review (${dueCount})` : 'Open Review Deck'}
+              {dueCount > 0 ? `Review (${dueCount})` : 'Open Memory Cards'}
             </button>
           </div>
 

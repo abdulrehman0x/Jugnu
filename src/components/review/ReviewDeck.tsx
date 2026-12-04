@@ -75,14 +75,14 @@ export const ReviewDeck: React.FC<ReviewDeckProps> = ({
 
             <div className="space-y-2">
               <p className="text-xs font-extrabold uppercase tracking-wider text-[#0F766E]">
-                FSRS Spaced Repetition Queue Clear
+                Memory Cards Queue Clear
               </p>
               <h2 className="text-2xl sm:text-3xl font-black text-[#1C1917]">
                 Ajj da kam mukk gaya! Hun samosa khao.
               </h2>
-              <p className="text-sm text-[#57534E] max-w-md mx-auto">
-                Today’s review work is done! Every tracked phrase ({totalTracked} in your FSRS deck)
-                is scheduled at its optimal memory interval.
+              <p className="text-sm text-[#44403C] max-w-md mx-auto">
+                Today’s review work is done! Every saved phrase ({totalTracked} in your memory cards)
+                is timed for your best recall.
               </p>
             </div>
 
@@ -116,7 +116,7 @@ export const ReviewDeck: React.FC<ReviewDeckProps> = ({
       <div className="tactile-card rounded-2xl bg-[#FFFFFF] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-wider text-[#0F766E]">
-            {browseAll ? 'Free Practice Mode' : 'FSRS Memory Scheduler'}
+            {browseAll ? 'Free Practice Mode' : 'Smart Memory Cards'}
           </p>
           <h2 className="text-xl sm:text-2xl font-black text-[#1C1917]">
             {browseAll

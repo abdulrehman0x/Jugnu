@@ -146,6 +146,73 @@
   word-break: keep-all;
 }
 
+@keyframes jugnu-firefly-aura {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes jugnu-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(8px, -14px, 0);
+    opacity: 0.95;
+  }
+}
+
+@keyframes jugnu-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate3d(-10px, -12px, 0);
+    opacity: 0.9;
+  }
+}
+
+@keyframes jugnu-drift-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(6px, 12px, 0);
+    opacity: 0.85;
+  }
+}
+
+.jugnu-firefly-aura {
+  animation: jugnu-firefly-aura 3.6s ease-in-out infinite;
+}
+
+.jugnu-drift-a {
+  animation: jugnu-drift-a 15s ease-in-out infinite;
+}
+
+.jugnu-drift-b {
+  animation: jugnu-drift-b 17s ease-in-out infinite;
+}
+
+.jugnu-drift-c {
+  animation: jugnu-drift-c 19s ease-in-out infinite;
+}
+
+.calm-mode .jugnu-firefly-aura,
+.calm-mode .jugnu-drift-a,
+.calm-mode .jugnu-drift-b,
+.calm-mode .jugnu-drift-c {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

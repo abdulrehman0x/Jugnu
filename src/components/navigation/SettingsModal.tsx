@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   Coins,
   RotateCcw,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { Dialect, ScaffoldingStage } from '../../types/learning';
 import { NastaliqText } from '../shahmukhi/NastaliqText';
@@ -22,36 +24,38 @@ interface SettingsModalProps {
   dialect: Dialect;
   scaffolding: ScaffoldingStage;
   soundMuted: boolean;
+  calmMode: boolean;
   mohars: number;
   streakFreezes: number;
   bestStreakDays: number;
   onChangeDialect: (dialect: Dialect) => void;
   onChangeScaffolding: (stage: ScaffoldingStage) => void;
   onToggleSoundMuted: () => void;
+  onToggleCalmMode: () => void;
   onBuyStreakFreeze: () => void;
   onRequestReset: () => void;
   onClose: () => void;
 }
 
-const SCAFFOLD_OPTIONS: Array<{
+const SCRIPT_OPTIONS: Array<{
   stage: ScaffoldingStage;
-  short: string;
+  label: string;
   desc: string;
 }> = [
   {
     stage: 1,
-    short: '1 · Voweled + Roman',
-    desc: 'Beginner: Full vowel marks (zabar/zer/pesh) + Roman guide',
+    label: 'Easy',
+    desc: 'Full vowel marks and Roman letters help you read every word.',
   },
   {
     stage: 2,
-    short: '2 · Plain + Roman',
-    desc: 'Intermediate: Everyday unvoweled script + Roman guide',
+    label: 'Medium',
+    desc: 'Natural everyday script with Roman reading support.',
   },
   {
     stage: 3,
-    short: '3 · Ustad Mode',
-    desc: 'Mastery: Pure unvoweled Shahmukhi (Roman guide hidden)',
+    label: 'Expert',
+    desc: 'Pure unvoweled Shahmukhi script with Roman hints hidden.',
   },
 ];
 
@@ -78,12 +82,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   dialect,
   scaffolding,
   soundMuted,
+  calmMode,
   mohars,
   streakFreezes,
   bestStreakDays,
   onChangeDialect,
   onChangeScaffolding,
   onToggleSoundMuted,
+  onToggleCalmMode,
   onBuyStreakFreeze,
   onRequestReset,
   onClose,
@@ -111,8 +117,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [isOpen, onClose]);
 
   const sample = LIVE_SAMPLE[dialect];
-  const activeScaffold =
-    SCAFFOLD_OPTIONS.find((o) => o.stage === scaffolding) ?? SCAFFOLD_OPTIONS[0];
+  const activeOption =
+    SCRIPT_OPTIONS.find((o) => o.stage === scaffolding) ?? SCRIPT_OPTIONS[0];
   const canAffordFreeze = mohars >= STREAK_FREEZE_COST;
   const atFreezeCap = streakFreezes >= MAX_STREAK_FREEZES;
 
@@ -151,8 +157,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <h2 id="settings-modal-title" className="text-xl font-black text-[#1C1917]">
                       Learning Settings
                     </h2>
-                    <p className="text-xs font-semibold text-[#57534E]">
-                      Dialect, Shahmukhi vowels, sound, and streak shields
+                    <p className="text-xs sm:text-sm font-semibold text-[#44403C]">
+                      Dialect, script comfort, sound, Calm mode, and streak freezes
                     </p>
                   </div>
                 </div>
@@ -172,8 +178,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               {/* Dialect Switcher */}
               <div className="rounded-2xl border-2 border-[#1C1917]/20 bg-[#FFFFFF] p-4 space-y-2.5">
-                <p className="text-xs font-black text-[#0F766E]">
-                  1. Punjabi Dialect Region
+                <p className="text-sm font-black text-[#0F766E]">
+                  1. Punjabi Dialect
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
@@ -191,8 +197,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   >
                     <span className="block text-sm font-extrabold">Majhi · Lahore</span>
                     <span
-                      className={`block text-xs mt-0.5 ${
-                        dialect === 'majhi' ? 'text-white/90' : 'text-[#57534E]'
+                      className={`block text-xs sm:text-sm mt-0.5 ${
+                        dialect === 'majhi' ? 'text-white/95' : 'text-[#44403C]'
                       }`}
                     >
                       Uses Tussi, kiven, jaaṇa (Lahore, Gujranwala, Kasur)
@@ -213,8 +219,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   >
                     <span className="block text-sm font-extrabold">Pothohari · Pindi / Islamabad</span>
                     <span
-                      className={`block text-xs mt-0.5 ${
-                        dialect === 'pothohari' ? 'text-white/90' : 'text-[#57534E]'
+                      className={`block text-xs sm:text-sm mt-0.5 ${
+                        dialect === 'pothohari' ? 'text-white/95' : 'text-[#44403C]'
                       }`}
                     >
                       Uses Tussaan, miki, julna (Rawalpindi, Jhelum, Chakwal)
@@ -223,13 +229,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Script Scaffolding */}
+              {/* Script Comfort: Easy / Medium / Expert */}
               <div className="rounded-2xl border-2 border-[#1C1917]/20 bg-[#FFFFFF] p-4 space-y-3">
-                <p className="text-xs font-black text-[#BE185D]">
-                  2. Shahmukhi Script Scaffolding
+                <p className="text-sm font-black text-[#9D174D]">
+                  2. Learn to Read the Script
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {SCAFFOLD_OPTIONS.map((opt) => {
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {SCRIPT_OPTIONS.map((opt) => {
                     const active = scaffolding === opt.stage;
                     return (
                       <button
@@ -240,21 +246,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           playSoftTapFeedback('tap', soundMuted);
                           onChangeScaffolding(opt.stage);
                         }}
-                        className={`min-h-[48px] px-3 py-2 rounded-xl border-2 border-[#1C1917] text-xs font-extrabold text-start transition-colors ${
+                        className={`min-h-[56px] px-3.5 py-2.5 rounded-xl border-2 border-[#1C1917] text-start transition-colors ${
                           active
-                            ? 'bg-[#DB2777] text-white'
+                            ? 'bg-[#9D174D] text-white'
                             : 'bg-[#FFFBEB] text-[#1C1917] hover:bg-[#FEF3C7]'
                         }`}
                       >
-                        {opt.short}
+                        <span className="block text-sm font-black">{opt.label}</span>
+                        <span
+                          className={`block text-xs mt-1 leading-snug font-medium ${
+                            active ? 'text-white/95' : 'text-[#44403C]'
+                          }`}
+                        >
+                          {opt.desc}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
                 <div className="rounded-xl bg-[#FEF3C7]/70 border border-[#1C1917]/15 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 overflow-visible">
-                  <span className="text-xs font-semibold text-[#57534E]">
-                    <span className="font-extrabold text-[#1C1917]">{sample.label}:</span>{' '}
-                    {activeScaffold.desc}
+                  <span className="text-xs sm:text-sm font-semibold text-[#44403C]">
+                    <span className="font-extrabold text-[#1C1917]">
+                      {sample.label} · {activeOption.label}:
+                    </span>{' '}
+                    {activeOption.desc}
                   </span>
                   <div className="overflow-visible shrink-0">
                     <NastaliqText
@@ -269,20 +284,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Streak Freeze & Sound / Reset */}
+              {/* Streak Freeze & Sound / Calm Mode / Reset */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="rounded-2xl border-2 border-[#1C1917]/20 bg-[#FFFFFF] p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#0F766E]">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#0F766E]">
                       <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Chai Streak Freezes</span>
                     </span>
-                    <span className="text-xs font-extrabold tabular-nums text-[#1C1917]">
+                    <span className="text-xs sm:text-sm font-extrabold tabular-nums text-[#1C1917]">
                       {streakFreezes}/{MAX_STREAK_FREEZES} held
                     </span>
                   </div>
-                  <p className="text-xs font-medium text-[#57534E] leading-relaxed">
-                    Missed days never erase lessons, Mohars, stickers, or your best streak ({bestStreakDays}d). A Chai Freeze protects your daily count automatically.
+                  <p className="text-xs sm:text-sm font-medium text-[#44403C] leading-relaxed">
+                    Missed days never erase lessons, Mohars, collectible stickers, or your best streak ({bestStreakDays}d).
                   </p>
                   <button
                     type="button"
@@ -291,9 +306,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       playSoftTapFeedback('tap', soundMuted);
                       onBuyStreakFreeze();
                     }}
-                    className="tactile-tile w-full rounded-xl bg-[#FEF3C7] hover:bg-[#FDE68A] disabled:opacity-55 min-h-[44px] px-3 py-2 text-xs font-extrabold text-[#1C1917] inline-flex items-center justify-center gap-1.5"
+                    className="tactile-tile w-full rounded-xl bg-[#FEF3C7] hover:bg-[#FDE68A] disabled:opacity-55 min-h-[44px] px-3 py-2 text-xs sm:text-sm font-extrabold text-[#1C1917] inline-flex items-center justify-center gap-1.5"
                   >
-                    <Coins className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
+                    <Coins className="w-3.5 h-3.5 text-[#B45309]" aria-hidden="true" />
                     <span>
                       {atFreezeCap
                         ? 'Max Streak Freezes Held'
@@ -305,12 +320,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="rounded-2xl border-2 border-[#1C1917]/20 bg-[#FFFFFF] p-4 flex flex-col justify-between gap-2.5">
-                  <p className="text-xs font-black text-[#1C1917]">Sound &amp; Reset</p>
+                  <p className="text-sm font-black text-[#1C1917]">Sound, Motion &amp; Reset</p>
                   <button
                     type="button"
                     aria-pressed={soundMuted}
                     onClick={onToggleSoundMuted}
-                    className="tactile-tile w-full rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] min-h-[44px] px-3 py-2 text-xs font-extrabold text-[#1C1917] inline-flex items-center justify-between gap-2"
+                    className="tactile-tile w-full rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] min-h-[44px] px-3 py-2 text-xs sm:text-sm font-extrabold text-[#1C1917] inline-flex items-center justify-between gap-2"
                   >
                     <span className="inline-flex items-center gap-2">
                       {soundMuted ? (
@@ -327,12 +342,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   <button
                     type="button"
+                    aria-pressed={calmMode}
+                    onClick={() => {
+                      playSoftTapFeedback('tap', soundMuted);
+                      onToggleCalmMode();
+                    }}
+                    className="tactile-tile w-full rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] min-h-[44px] px-3 py-2 text-xs sm:text-sm font-extrabold text-[#1C1917] inline-flex items-center justify-between gap-2"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {calmMode ? (
+                        <Moon className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+                      ) : (
+                        <Sun className="w-4 h-4 text-[#B45309]" aria-hidden="true" />
+                      )}
+                      <span>Calm Mode (Pause Motion)</span>
+                    </span>
+                    <span className={calmMode ? 'text-[#0F766E]' : 'text-[#44403C]'}>
+                      {calmMode ? 'On' : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => {
                       playSoftTapFeedback('tap', soundMuted);
                       onClose();
                       onRequestReset();
                     }}
-                    className="tactile-tile w-full rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] min-h-[44px] px-3 py-2 text-xs font-extrabold text-[#DC2626] inline-flex items-center justify-center gap-1.5"
+                    className="tactile-tile w-full rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] min-h-[44px] px-3 py-2 text-xs sm:text-sm font-extrabold text-[#DC2626] inline-flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Reset Saved Progress</span>

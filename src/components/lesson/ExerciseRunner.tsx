@@ -13,6 +13,7 @@ import {
   Volume2,
   VolumeX,
   Music,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   playSoftDholCompletion,
@@ -57,6 +58,7 @@ interface ExerciseRunnerProps {
     totalCount: number;
     earnedMohars: number;
   }) => void;
+  onOpenSettings?: () => void;
   onExit: () => void;
 }
 
@@ -119,6 +121,7 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
   onChangePersona,
   onChangeScaffolding,
   onCompleteLesson,
+  onOpenSettings,
   onExit,
 }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -453,11 +456,11 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
                   ? 'Changaa kamm! Keep rolling!'
                   : 'Chalo fer chaah peeke try maaro!'}
               </h2>
-              <p className="text-sm text-[#57534E]">
+              <p className="text-sm text-[#44403C]">
                 You completed <span className="font-extrabold text-[#1C1917]">{lesson.title}</span>.
                 {missedPhraseIds.length > 0
-                  ? ` ${missedPhraseIds.length} tricky phrase${missedPhraseIds.length > 1 ? 's' : ''} queued in your FSRS Review Deck.`
-                  : ' Zero mistakes—scheduled smoothly in FSRS!'}
+                  ? ` ${missedPhraseIds.length} tricky phrase${missedPhraseIds.length > 1 ? 's' : ''} saved to your memory cards.`
+                  : ' Zero mistakes—saved smoothly to your memory cards!'}
               </p>
               {dholCaption && (
                 <p
@@ -520,11 +523,31 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
             {willUnlockSticker && unitSticker && (
               <div className="space-y-3 text-start pt-2">
                 <PhoolPattiDivider />
-                <div className="flex items-center gap-2 text-sm font-extrabold text-[#BE185D]">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-[#9D174D]">
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  <span>Unit Sticker Unlocked!</span>
+                  <span>Collectible Sticker Unlocked!</span>
                 </div>
                 <TruckArtStickerCard sticker={unitSticker} unlocked scaffolding={scaffolding} />
+              </div>
+            )}
+
+            {onOpenSettings && (
+              <div className="rounded-2xl border-2 border-[#1C1917]/20 bg-[#FFFFFF] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-start">
+                <p className="text-xs sm:text-sm font-semibold text-[#44403C]">
+                  Started in <strong className="text-[#1C1917]">Majhi</strong> &amp;{' '}
+                  <strong className="text-[#1C1917]">Easy mode</strong>. Want Pothohari or Medium / Expert script?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoftTapFeedback('tap', soundMuted);
+                    onOpenSettings();
+                  }}
+                  className="tactile-tile rounded-xl bg-[#FEF3C7] hover:bg-[#FDE68A] min-h-[44px] px-4 py-2 text-xs sm:text-sm font-extrabold text-[#1C1917] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <SlidersHorizontal className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+                  <span>Dialect &amp; Script Settings</span>
+                </button>
               </div>
             )}
 
@@ -594,7 +617,7 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
           />
         </div>
 
-        {/* Scaffolding quick toggle inside runner */}
+        {/* Script reading comfort quick toggle inside runner */}
         <button
           type="button"
           onClick={() => {
@@ -602,12 +625,16 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
             onChangeScaffolding((scaffolding === 3 ? 1 : scaffolding + 1) as ScaffoldingStage);
           }}
           className="inline-flex items-center justify-center tactile-tile rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] px-2.5 sm:px-3 min-h-[44px] text-xs font-extrabold text-[#1C1917] whitespace-nowrap shrink-0"
-          title="Cycle Shahmukhi Scaffolding Mode"
-          aria-label={`Cycle Shahmukhi scaffolding mode (currently Stage ${scaffolding})`}
+          title="Switch Script Comfort (Easy, Medium, Expert)"
+          aria-label={`Switch script reading mode (currently ${
+            scaffolding === 1 ? 'Easy' : scaffolding === 2 ? 'Medium' : 'Expert'
+          })`}
         >
-          <span className="sm:hidden">S{scaffolding}</span>
+          <span className="sm:hidden">
+            {scaffolding === 1 ? 'Easy' : scaffolding === 2 ? 'Med' : 'Exp'}
+          </span>
           <span className="hidden sm:inline">
-            Stage {scaffolding}: {scaffolding === 1 ? 'Voweled' : scaffolding === 2 ? 'Plain' : 'Ustad'}
+            Script: {scaffolding === 1 ? 'Easy' : scaffolding === 2 ? 'Medium' : 'Expert'}
           </span>
         </button>
 

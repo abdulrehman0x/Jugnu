@@ -50,8 +50,10 @@ import {
   loadSoundMuted,
   saveSoundMuted,
 } from './lib/soundEffects';
+import { loadCalmMode, saveCalmMode } from './lib/calmMode';
 import { syncLeaderboardEntry } from './lib/leaderboardService';
 import { AajDaLafzMobileModal } from './components/heritage/AajDaLafzMobileModal';
+import { MarginFireflies } from './components/heritage/JugnuBrand';
 import type { OnboardingPreferences } from './components/auth/OnboardingAuthPage';
 
 const OnboardingAuthPage = lazy(() =>
@@ -101,6 +103,7 @@ export default function App() {
   const [showTodayFinishModal, setShowTodayFinishModal] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => loadSoundMuted());
+  const [calmMode, setCalmMode] = useState<boolean>(() => loadCalmMode());
   const [persona, setPersona] = useState<FeedbackPersona>(() => {
     if (typeof window === 'undefined') return 'dramatic_phupho';
     const saved = window.localStorage.getItem(PERSONA_STORAGE_KEY);
@@ -195,6 +198,14 @@ export default function App() {
     setSoundMuted((prev) => {
       const next = !prev;
       saveSoundMuted(next);
+      return next;
+    });
+  };
+
+  const handleToggleCalmMode = () => {
+    setCalmMode((prev) => {
+      const next = !prev;
+      saveCalmMode(next);
       return next;
     });
   };
@@ -734,8 +745,9 @@ export default function App() {
   }, [isMobileViewport, activeSessionIdentity, currentDateKey]);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col text-[#1C1917]">
+    <MotionConfig reducedMotion={calmMode ? 'always' : 'user'}>
+      <div className={`min-h-screen flex flex-col text-[#1C1917] ${calmMode ? 'calm-mode' : ''}`}>
+        <MarginFireflies calmMode={calmMode} />
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-[#1C1917] focus:text-white focus:px-4 focus:py-2.5 focus:text-sm focus:font-extrabold"
@@ -760,37 +772,40 @@ export default function App() {
               currentUser={firebaseUser}
               initialDialect={progress.dialect}
               initialScaffolding={progress.scaffolding}
-              initialGoal={progress.learningGoal}
               canDismiss={guestEntered && !needsPersonalization}
+              calmMode={calmMode}
+              soundMuted={soundMuted}
+              onToggleCalmMode={handleToggleCalmMode}
               onDismiss={() => setShowAuthModalView(false)}
-                onCompletePersonalization={handleCompletePersonalization}
-                onContinueAsGuest={handleContinueAsGuest}
-                onEmailAuthCreated={(_user, prefs) => {
-                  pendingPrefsRef.current = prefs;
-                }}
+              onCompletePersonalization={handleCompletePersonalization}
+              onContinueAsGuest={handleContinueAsGuest}
+              onEmailAuthCreated={(_user, prefs) => {
+                pendingPrefsRef.current = prefs;
+              }}
+            />
+          </Suspense>
+        ) : (
+          <>
+            {!activeLesson && (
+              <TopHud
+                activeTab={activeTab}
+                onSelectTab={handleSelectTab}
+                streakDays={progress.streakDays}
+                mohars={progress.mohars}
+                dueCount={dueIds.length}
+                onOpenLeaderboard={handleOpenLeaderboard}
+                onOpenSettings={() => setShowSettingsModal(true)}
+                isSignedIn={Boolean(firebaseUser)}
+                userDisplayName={
+                  cloudProfile?.displayName ?? firebaseUser?.displayName ?? null
+                }
+                onOpenAuth={() => setShowAuthModalView(true)}
+                onSignOut={handleSignOut}
+                soundMuted={soundMuted}
+                calmMode={calmMode}
+                onToggleSoundMuted={handleToggleSoundMuted}
               />
-            </Suspense>
-          ) : (
-            <>
-              {!activeLesson && (
-                <TopHud
-                  activeTab={activeTab}
-                  onSelectTab={handleSelectTab}
-                  streakDays={progress.streakDays}
-                  mohars={progress.mohars}
-                  dueCount={dueIds.length}
-                  onOpenLeaderboard={handleOpenLeaderboard}
-                  onOpenSettings={() => setShowSettingsModal(true)}
-                  isSignedIn={Boolean(firebaseUser)}
-                  userDisplayName={
-                    cloudProfile?.displayName ?? firebaseUser?.displayName ?? null
-                  }
-                  onOpenAuth={() => setShowAuthModalView(true)}
-                  onSignOut={handleSignOut}
-                  soundMuted={soundMuted}
-                  onToggleSoundMuted={handleToggleSoundMuted}
-                />
-              )}
+            )}
 
               <main
                 id="main-content"
@@ -877,6 +892,7 @@ export default function App() {
                       onChangePersona={setPersona}
                       onChangeScaffolding={handleChangeScaffolding}
                       onCompleteLesson={handleCompleteLesson}
+                      onOpenSettings={() => setShowSettingsModal(true)}
                       onExit={() => setActiveLesson(null)}
                     />
                   </Suspense>
@@ -888,7 +904,7 @@ export default function App() {
                         className="tactile-card rounded-2xl p-4 bg-[#FEE2E2] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         <p className="text-sm font-bold text-[#991B1B]">
-                          Reset all lesson progress, Mohars, stickers, and FSRS review schedules?
+                          Reset all lesson progress, Mohars, collectible stickers, and memory cards?
                         </p>
                         <div className="flex flex-wrap items-center gap-3 shrink-0">
                           <button
@@ -1041,12 +1057,14 @@ export default function App() {
                 dialect={progress.dialect}
                 scaffolding={progress.scaffolding}
                 soundMuted={soundMuted}
+                calmMode={calmMode}
                 mohars={progress.mohars}
                 streakFreezes={progress.streakFreezes}
                 bestStreakDays={progress.bestStreakDays}
                 onChangeDialect={handleChangeDialect}
                 onChangeScaffolding={handleChangeScaffolding}
                 onToggleSoundMuted={handleToggleSoundMuted}
+                onToggleCalmMode={handleToggleCalmMode}
                 onBuyStreakFreeze={handleBuyStreakFreeze}
                 onRequestReset={() => setConfirmReset(true)}
                 onClose={() => setShowSettingsModal(false)}

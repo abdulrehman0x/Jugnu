@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { playSoftTapFeedback } from '../../lib/soundEffects';
+import { JugnuWordmark } from '../heritage/JugnuBrand';
 
 export type AppTab = 'path' | 'review' | 'script' | 'fun';
 
@@ -29,6 +30,7 @@ interface TopHudProps {
   onOpenAuth: () => void;
   onSignOut: () => void;
   soundMuted: boolean;
+  calmMode?: boolean;
   onToggleSoundMuted: () => void;
 }
 
@@ -56,6 +58,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenAuth,
   onSignOut,
   soundMuted,
+  calmMode = false,
   onToggleSoundMuted,
 }) => {
   const shortName = userDisplayName ? userDisplayName.split(' ')[0] : 'Account';
@@ -77,18 +80,9 @@ export const TopHud: React.FC<TopHudProps> = ({
               type="button"
               onClick={() => handleNav('path')}
               aria-label="Jugnu (جُگنو) — Home"
-              className="min-h-[44px] shrink-0 flex items-center gap-2 px-1 text-[#1C1917]"
+              className="min-h-[44px] shrink-0 flex items-center px-1 text-[#1C1917]"
             >
-              <span
-                dir="rtl"
-                lang="pa-Arab"
-                className="nastaliq-compact text-xl sm:text-2xl font-bold text-[#1C1917] leading-[1.95] py-0.5 overflow-visible"
-              >
-                جُگنو
-              </span>
-              <span className="hidden min-[380px]:inline text-xs sm:text-sm font-black tracking-tight text-[#BE185D]">
-                Jugnu
-              </span>
+              <JugnuWordmark calmMode={calmMode} size="sm" />
             </button>
 
             {/* Zone 2: Clean 4-Tab Desktop Navigation */}
