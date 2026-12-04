@@ -779,12 +779,15 @@ export default function App() {
               mode={needsPersonalization ? 'personalize' : 'auth'}
               currentUser={firebaseUser}
               initialDialect={progress.dialect}
-              initialScaffolding={progress.scaffolding}
+              initialScaffolding={progress.onboardingCompleted ? progress.scaffolding : 1}
+              hasSavedChoice={progress.onboardingCompleted}
               canDismiss={guestEntered && !needsPersonalization}
               calmMode={calmMode}
               soundMuted={soundMuted}
               onToggleCalmMode={handleToggleCalmMode}
-              onSelectScaffolding={handleChangeScaffolding}
+              onSelectScaffolding={
+                progress.onboardingCompleted ? handleChangeScaffolding : undefined
+              }
               onDismiss={() => setShowAuthModalView(false)}
               onCompletePersonalization={handleCompletePersonalization}
               onContinueAsGuest={handleContinueAsGuest}

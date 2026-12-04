@@ -617,26 +617,9 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
           />
         </div>
 
-        {/* Script reading comfort quick toggle inside runner */}
-        <button
-          type="button"
-          onClick={() => {
-            playSoftTapFeedback('tap', soundMuted);
-            onChangeScaffolding((scaffolding === 3 ? 1 : scaffolding + 1) as ScaffoldingStage);
-          }}
-          className="inline-flex items-center justify-center tactile-tile rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] px-2.5 sm:px-3 min-h-[44px] text-xs font-extrabold text-[#1C1917] whitespace-nowrap shrink-0"
-          title="Switch Script Comfort (Easy, Medium, Expert)"
-          aria-label={`Switch script reading mode (currently ${
-            scaffolding === 1 ? 'Easy' : scaffolding === 2 ? 'Medium' : 'Expert'
-          })`}
-        >
-          <span className="sm:hidden">
-            {scaffolding === 1 ? 'Easy' : scaffolding === 2 ? 'Med' : 'Exp'}
-          </span>
-          <span className="hidden sm:inline">
-            Script: {scaffolding === 1 ? 'Easy' : scaffolding === 2 ? 'Medium' : 'Expert'}
-          </span>
-        </button>
+        <span className="text-xs font-extrabold text-[#0F766E] whitespace-nowrap shrink-0">
+          {progressPct}%
+        </span>
 
         {onToggleSoundMuted && (
           <button
@@ -709,12 +692,53 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
               />
             </div>
 
-            <PersonaSelectorBar
-              persona={persona}
-              onChangePersona={onChangePersona}
-              soundMuted={soundMuted}
-              label="Drill Critic"
-            />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <PersonaSelectorBar
+                persona={persona}
+                onChangePersona={onChangePersona}
+                soundMuted={soundMuted}
+                label="Drill Critic"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-[#44403C]">
+                  Script:
+                </span>
+                <div
+                  role="group"
+                  aria-label="Choose script reading mode"
+                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#FEF3C7] border-2 border-[#1C1917]"
+                >
+                  {(
+                    [
+                      { stage: 1, label: 'Easy' },
+                      { stage: 2, label: 'Medium' },
+                      { stage: 3, label: 'Expert' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = scaffolding === opt.stage;
+                    return (
+                      <button
+                        key={opt.stage}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          playSoftTapFeedback('tap', soundMuted);
+                          onChangeScaffolding(opt.stage);
+                        }}
+                        className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-extrabold transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#0F766E] text-white shadow-sm'
+                            : 'text-[#1C1917] hover:bg-[#FFFFFF]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* MODE 1: SHAHMUKHI TILE SENTENCE BUILDER (RTL) */}

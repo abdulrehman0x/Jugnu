@@ -186,17 +186,19 @@ export class LocalStorageProgressRepository implements ProgressRepository {
         }
       }
 
+      const onboardingCompleted = Boolean(parsed.onboardingCompleted);
+      const savedScaffolding = [1, 2, 3].includes(Number(parsed.scaffolding))
+        ? (Number(parsed.scaffolding) as ScaffoldingStage)
+        : 1;
       const streakDays = Math.min(3650, Math.max(0, Math.round(Number(parsed.streakDays) || 0)));
       return {
         ...base,
         dialect: parsed.dialect === 'pothohari' ? 'pothohari' : 'majhi',
-        scaffolding: [1, 2, 3].includes(Number(parsed.scaffolding))
-          ? (Number(parsed.scaffolding) as ScaffoldingStage)
-          : 1,
+        scaffolding: onboardingCompleted ? savedScaffolding : 1,
         learningGoal: ['A1', 'A2', 'B1', 'C1'].includes(String(parsed.learningGoal))
           ? (String(parsed.learningGoal) as CourseLevel)
           : 'A1',
-        onboardingCompleted: Boolean(parsed.onboardingCompleted),
+        onboardingCompleted,
         streakDays,
         bestStreakDays: Math.min(
           3650,

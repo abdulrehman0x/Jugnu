@@ -11,34 +11,22 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
-  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Eye,
   EyeOff,
-  Layers,
   LogIn,
   Mail,
-  Moon,
-  Sparkles,
-  Sun,
   UserPlus,
-  Volume2,
+  X,
 } from 'lucide-react';
 import { auth, googleProvider } from '../../lib/firebase';
 import { Dialect, ScaffoldingStage } from '../../types/learning';
-import {
-  getWordOfTheDay,
-  hasWordAudioRecording,
-  playPunjabiAccentAudio,
-  stopPunjabiAccentAudio,
-} from '../../lib/aajDaLafzService';
 import { playSoftTapFeedback } from '../../lib/soundEffects';
 import { UstadMascot } from '../heritage/UstadMascot';
 import { KashiArchCrest } from '../heritage/TruckArtFrame';
-import { JugnuWordmark } from '../heritage/JugnuBrand';
+import { JugnuFirefly } from '../heritage/JugnuBrand';
 
 type AuthMode = 'signup' | 'login' | 'reset';
 
@@ -76,6 +64,7 @@ interface OnboardingAuthPageProps {
   currentUser: User | null;
   initialDialect: Dialect;
   initialScaffolding: ScaffoldingStage;
+  hasSavedChoice?: boolean;
   canDismiss?: boolean;
   calmMode?: boolean;
   soundMuted?: boolean;
@@ -139,17 +128,17 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
   currentUser,
   initialDialect,
   initialScaffolding,
+  hasSavedChoice = false,
   canDismiss = false,
   calmMode = false,
   soundMuted = false,
-  onToggleCalmMode,
-  onSelectScaffolding,
   onDismiss,
   onCompletePersonalization,
   onContinueAsGuest,
   onEmailAuthCreated,
 }) => {
   const [authMode, setAuthMode] = useState<AuthMode>('signup');
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(Boolean(canDismiss));
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [displayName, setDisplayName] = useState(currentUser?.displayName ?? '');
   const [email, setEmail] = useState('');
@@ -157,50 +146,45 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
 
   const [dialect, setDialect] = useState<Dialect>(initialDialect || 'majhi');
-  const [scaffolding, setScaffolding] = useState<ScaffoldingStage>(initialScaffolding || 1);
+  const [scaffolding, setScaffolding] = useState<ScaffoldingStage>(
+    hasSavedChoice ? initialScaffolding || 1 : 1
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showConsoleTip, setShowConsoleTip] = useState(false);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  const [wordAudioPlaying, setWordAudioPlaying] = useState(false);
-
-  const { entry: sampleWord } = getWordOfTheDay(new Date());
-  const hasSampleAudio = hasWordAudioRecording(sampleWord.id, 'word', 'majhi');
-  const activeScriptOption =
-    SCRIPT_COMFORT_OPTIONS.find((o) => o.stage === scaffolding) ?? SCRIPT_COMFORT_OPTIONS[0];
+  useEffect(() => {
+    setScaffolding(hasSavedChoice ? initialScaffolding || 1 : 1);
+  }, [hasSavedChoice, initialScaffolding]);
 
   useEffect(() => {
-    return () => {
-      stopPunjabiAccentAudio();
+    if (!authModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAuthModalOpen(false);
+      }
     };
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [authModalOpen]);
 
-  const handleSelectScriptLevel = (stage: ScaffoldingStage) => {
+  const openAuthModal = (targetMode: 'login' | 'signup') => {
     playSoftTapFeedback('tap', soundMuted);
-    setScaffolding(stage);
-    onSelectScaffolding?.(stage);
-  };
-
-  const handlePlaySampleWord = () => {
-    if (!hasSampleAudio) return;
-    playSoftTapFeedback('tap', soundMuted);
-    playPunjabiAccentAudio(sampleWord, {
-      mode: 'word',
-      dialect: 'majhi',
-      onStart: () => setWordAudioPlaying(true),
-      onEnd: () => setWordAudioPlaying(false),
-      onError: () => setWordAudioPlaying(false),
-    });
+    setAuthMode(targetMode);
+    setShowEmailForm(false);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setShowConsoleTip(false);
+    setAuthModalOpen(true);
   };
 
   const handleTryLesson1 = () => {
     playSoftTapFeedback('tap', soundMuted);
-    stopPunjabiAccentAudio();
     onContinueAsGuest({
       dialect: 'majhi',
-      scaffolding,
+      scaffolding: hasSavedChoice ? initialScaffolding || 1 : 1,
       learningGoal: 'A1',
     });
   };
@@ -444,162 +428,171 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
   }
 
   return (
-    <div className="relative z-10 min-h-screen flex flex-col items-center justify-center px-3 sm:px-6 py-6 sm:py-10">
-      {/* Only show Back button strip when reopened by a guest inside Unit 1 */}
-      {canDismiss && onDismiss && (
-        <div className="w-full max-w-5xl mb-3 sm:mb-4 flex items-center justify-start">
+    <div className="relative z-10 min-h-screen flex flex-col items-center justify-between px-3 sm:px-6 pt-3 sm:pt-5 pb-4 overflow-x-hidden">
+      {/* Top Bar: Optional Back Button + Top-Right "Log in" (outline) and "Sign up" (filled) */}
+      <header className="w-full max-w-5xl flex items-center justify-between gap-2 sm:gap-3 z-20">
+        <div>
+          {canDismiss && onDismiss ? (
+            <button
+              type="button"
+              onClick={() => {
+                playSoftTapFeedback('tap', soundMuted);
+                onDismiss();
+              }}
+              className="tactile-tile rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] min-h-[44px] px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-extrabold text-[#1C1917] inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Back to Unit 1</span>
+            </button>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 ms-auto">
           <button
             type="button"
-            onClick={() => {
-              playSoftTapFeedback('tap', soundMuted);
-              onDismiss();
-            }}
-            className="tactile-tile rounded-xl bg-[#FFFBEB] hover:bg-[#FFFFFF] min-h-[44px] px-4 py-2 text-sm font-extrabold text-[#1C1917] inline-flex items-center gap-2"
+            onClick={() => openAuthModal('login')}
+            className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl border-2 border-[#FEF3C7] bg-[#161024]/75 hover:bg-[#FEF3C7]/15 text-[#FFFBEB] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center whitespace-nowrap transition-colors"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Back to Unit 1 Preview</span>
+            Log in
+          </button>
+          <button
+            type="button"
+            onClick={() => openAuthModal('signup')}
+            className="tactile-tile rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] min-h-[44px] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-extrabold text-[#1C1917] inline-flex items-center justify-center whitespace-nowrap"
+          >
+            Sign up
           </button>
         </div>
-      )}
+      </header>
 
-      <main className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7 items-stretch">
-        {/* Card 1: Warm Landing Welcome + Sample Word Card + Main CTA right beneath + Short Feature List */}
-        <section
-          aria-label="Try Jugnu Punjabi"
-          className="lg:col-span-6 tactile-card rounded-3xl overflow-hidden bg-[#FFFBEB] flex flex-col justify-between h-full"
+      {/* Center Open-Sky Hero + Mascot & Glowing Primary CTA + Plain-Text Feature Row */}
+      <main className="w-full max-w-4xl flex-1 flex flex-col items-center justify-center py-4 sm:py-6 text-center">
+        {/* Jugnu Firefly & Brand Mark Directly on the Sky */}
+        <div className="inline-flex items-center gap-2.5 sm:gap-3 overflow-visible">
+          <JugnuFirefly
+            calmMode={calmMode}
+            variant="sky"
+            className="w-10 h-10 sm:w-12 sm:h-12"
+          />
+          <span
+            dir="rtl"
+            lang="pa-Arab"
+            className="nastaliq-compact text-2xl sm:text-3xl font-bold text-[#FFFBEB] leading-[1.85] py-0 overflow-visible [text-shadow:0_0_20px_rgba(253,224,71,0.38),0_2px_10px_rgba(18,11,24,0.9)]"
+          >
+            جُگنو
+          </span>
+          <span aria-hidden="true" className="text-[#FEF3C7]/65 font-bold text-lg">
+            ·
+          </span>
+          <span className="text-lg sm:text-2xl font-black tracking-tight text-[#FDE68A] leading-none [text-shadow:0_2px_10px_rgba(18,11,24,0.9)]">
+            Jugnu
+          </span>
+        </div>
+
+        {/* Large Glowing Nastaliq Greeting Directly on the Sky (No Card or Box) */}
+        <h1 className="mt-2 sm:mt-3 overflow-visible">
+          <span
+            dir="rtl"
+            lang="pa-Arab"
+            style={{
+              textShadow:
+                '0 0 32px rgba(253, 224, 71, 0.48), 0 0 12px rgba(254, 243, 199, 0.34), 0 2px 14px rgba(18, 11, 24, 0.92)',
+            }}
+            className="nastaliq-text block text-4xl sm:text-5xl md:text-6xl font-bold text-[#FFFBEB] overflow-visible"
+          >
+            جی آیاں نوں
+          </span>
+        </h1>
+        <p className="mt-0.5 text-lg sm:text-2xl font-black tracking-tight text-[#FDE68A] [text-shadow:0_2px_12px_rgba(18,11,24,0.92)]">
+          Jee aayaan nu
+        </p>
+        <p className="mt-2 text-base sm:text-xl font-bold text-[#FFFBEB] [text-shadow:0_2px_10px_rgba(18,11,24,0.92)] max-w-lg">
+          Speak the Punjabi your elders love to hear.
+        </p>
+
+        {/* Ustad Mascot Beside Primary CTA with Slow Subtle Glow Pulse */}
+        <div className="w-full max-w-lg mt-6 sm:mt-8 flex items-center justify-center gap-3 sm:gap-5">
+          <UstadMascot mood="toast" size="sm" className="sm:hidden shrink-0" />
+          <UstadMascot mood="toast" size="md" className="hidden sm:flex shrink-0" />
+
+          <div className="relative flex-1 min-w-0">
+            <span
+              aria-hidden="true"
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, rgba(253, 224, 71, 0.72) 0%, rgba(245, 158, 11, 0.36) 52%, rgba(245, 158, 11, 0) 78%)',
+              }}
+              className={`pointer-events-none absolute -inset-y-3.5 -inset-x-2 sm:-inset-3.5 rounded-3xl ${
+                calmMode ? 'opacity-40' : 'jugnu-cta-glow'
+              }`}
+            />
+            <button
+              type="button"
+              onClick={handleTryLesson1}
+              className="relative w-full tactile-btn rounded-2xl bg-[#B9380A] hover:bg-[#9A3412] text-white ring-2 ring-[#FDE68A]/90 min-h-[54px] sm:min-h-[60px] px-4 sm:px-7 py-3 text-sm sm:text-lg font-black inline-flex items-center justify-center gap-2 sm:gap-2.5 whitespace-nowrap shadow-[0_5px_0_#1C1917]"
+            >
+              <span>Try Lesson 1, no signup</span>
+              <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Account Log In Prompt Directly Below CTA */}
+        <button
+          type="button"
+          onClick={() => openAuthModal('login')}
+          className="mt-2.5 min-h-[44px] px-3 py-1.5 text-sm sm:text-base font-bold text-[#FFFBEB] hover:text-[#FEF3C7] [text-shadow:0_2px_10px_rgba(18,11,24,0.92)] inline-flex items-center justify-center gap-1.5"
         >
-          <div>
+          <span>Already have an account?</span>
+          <span className="font-black text-[#FDE68A] underline decoration-[#FDE68A] decoration-2 underline-offset-4">
+            Log in
+          </span>
+        </button>
+      </main>
+
+      <div aria-hidden="true" className="h-8 sm:h-12" />
+
+      {/* Save Progress Modal / Mobile Bottom Sheet (Google Sign-In, Email Signup & Log In) */}
+      {authModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F0A18]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setAuthModalOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="save-progress-modal-title"
+            className="w-full sm:max-w-md tactile-card rounded-t-3xl sm:rounded-3xl overflow-hidden bg-[#FFFFFF] max-h-[92vh] overflow-y-auto"
+          >
             <div className="h-2 w-full truck-art-ribbon border-b-2 border-[#1C1917]" aria-hidden="true" />
             <div className="p-5 sm:p-7 space-y-5">
-              {/* Brand Lockup with Firefly Logo + Aligned Nastaliq */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <p className="text-sm font-extrabold text-[#9D174D]">
-                    Pakistani Punjabi · Shahmukhi
-                  </p>
-                  <h1 className="overflow-visible">
-                    <JugnuWordmark calmMode={calmMode} size="lg" />
-                  </h1>
-                </div>
-                <KashiArchCrest className="hidden md:block shrink-0" />
-              </div>
-
-              {/* One Emotional Tagline */}
-              <p className="text-base sm:text-lg font-extrabold text-[#1C1917] leading-snug">
-                Speak the Punjabi your elders love to hear.
-              </p>
-
-              {/* Word Card: Play button shown ONLY if real public/audio recording exists; otherwise phonetic only */}
-              <div
-                aria-label={`Punjabi word card: ${sampleWord.roman}`}
-                className="rounded-2xl border-2 border-[#1C1917] bg-[#FFFFFF] p-4 sm:p-5 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-3 overflow-visible">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#0F766E]">
-                      Today’s Punjabi word
-                    </p>
-                    <p className="text-xl font-black text-[#1C1917]">
-                      {scaffolding !== 3 ? sampleWord.roman : sampleWord.english}
-                    </p>
-                    {scaffolding !== 3 && (
-                      <p className="text-sm font-semibold text-[#44403C]">
-                        {sampleWord.english}
-                      </p>
-                    )}
-                  </div>
-
-                  <p
-                    dir="rtl"
-                    lang="pa-Arab"
-                    className="nastaliq-compact text-3xl sm:text-4xl text-[#1C1917] font-normal shrink-0 px-1"
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h2
+                    id="save-progress-modal-title"
+                    className="text-2xl font-black text-[#1C1917]"
                   >
-                    {scaffolding === 1 ? sampleWord.shahmukhiVoweled : sampleWord.shahmukhiPlain}
+                    Save your progress
+                  </h2>
+                  <p className="text-sm font-medium text-[#44403C]">
+                    Keep your lessons, memory cards, and collectible stickers safe across devices.
                   </p>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                  {hasSampleAudio ? (
-                    <button
-                      type="button"
-                      onClick={handlePlaySampleWord}
-                      className={`tactile-tile rounded-xl min-h-[44px] px-4 py-2 text-sm font-extrabold inline-flex items-center gap-2 whitespace-nowrap ${
-                        wordAudioPlaying
-                          ? 'bg-[#0F766E] text-white'
-                          : 'bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#1C1917]'
-                      }`}
-                    >
-                      <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>{wordAudioPlaying ? 'Playing audio...' : 'Play audio'}</span>
-                    </button>
-                  ) : (
-                    <span className="text-sm font-bold font-mono text-[#0F766E]">
-                      /{sampleWord.phonetic}/
-                    </span>
-                  )}
-
-                  <span className="text-sm font-bold text-[#44403C]">
-                    Majhi · {activeScriptOption.label} mode
-                  </span>
-                </div>
-              </div>
-
-              {/* Primary CTA + Ustad Mascot Directly Under the Word Card */}
-              <div className="rounded-2xl border-2 border-[#1C1917]/15 bg-[#FEF3C7]/65 p-3.5 sm:p-4">
-                <div className="flex items-center gap-3 sm:gap-4">
-                  <UstadMascot mood="toast" size="sm" />
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <button
-                      type="button"
-                      onClick={handleTryLesson1}
-                      className="w-full tactile-btn rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white min-h-[52px] px-4 py-3 text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2"
-                    >
-                      <span>Try Lesson 1, no signup</span>
-                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    </button>
-                    <p className="text-xs sm:text-sm font-bold text-[#44403C]">
-                      Opens Unit 1 preview in Majhi &amp; {activeScriptOption.label} mode.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Short Plain-Language Feature List */}
-          <div className="px-5 sm:px-7 py-5 border-t-2 border-[#1C1917]/15 bg-[#FEF3C7]/35">
-            <ul className="space-y-2.5 text-sm sm:text-base font-bold text-[#1C1917]">
-              <li className="flex items-start gap-2.5">
-                <BookOpen className="w-4 h-4 text-[#C2410C] shrink-0 mt-1" aria-hidden="true" />
-                <span>36 short lessons for everyday Pakistani Punjabi</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Layers className="w-4 h-4 text-[#0F766E] shrink-0 mt-1" aria-hidden="true" />
-                <span>Smart memory cards so new phrases stick naturally</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Award className="w-4 h-4 text-[#9D174D] shrink-0 mt-1" aria-hidden="true" />
-                <span>Collectible stickers as you learn to read the script</span>
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        {/* Card 2: Save Your Progress (Google First + Expanding Email Form) */}
-        <section
-          aria-label="Save your progress"
-          className="lg:col-span-6 tactile-card rounded-3xl overflow-hidden bg-[#FFFFFF] flex flex-col justify-between h-full"
-        >
-          <div>
-            <div className="h-2 w-full truck-art-ribbon border-b-2 border-[#1C1917]" aria-hidden="true" />
-            <div className="p-5 sm:p-7 space-y-5">
-              <div className="space-y-1.5">
-                <h2 className="text-2xl sm:text-3xl font-black text-[#1C1917]">
-                  Save your progress
-                </h2>
-                <p className="text-sm sm:text-base font-medium text-[#44403C]">
-                  Keep your lessons, memory cards, and collectible stickers safe across devices.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoftTapFeedback('tap', soundMuted);
+                    setAuthModalOpen(false);
+                  }}
+                  aria-label="Close save progress dialog"
+                  className="min-w-[44px] min-h-[44px] -mt-1 -me-1 rounded-xl border-2 border-[#1C1917]/20 hover:bg-[#FEF3C7] text-[#1C1917] inline-flex items-center justify-center shrink-0"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
 
               {/* Clean 2-Tab Switcher: Sign Up / Log In */}
@@ -923,74 +916,9 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                 </div>
               )}
             </div>
-          </div>
-
-          {/* Selectable Script Comfort Levels (Easy / Medium / Expert) */}
-          <div className="px-5 sm:px-7 py-5 bg-[#FFFBEB] border-t-2 border-[#1C1917]/15 space-y-3">
-            <div className="flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="text-sm font-semibold text-[#44403C] leading-relaxed">
-                Pick how you read the script in <strong className="text-[#1C1917]">Majhi</strong> (switch dialect or level anytime in Settings):
-              </p>
-            </div>
-            <div className="space-y-2 pt-0.5" role="group" aria-label="Choose starting script mode">
-              {SCRIPT_COMFORT_OPTIONS.map((opt) => {
-                const selected = scaffolding === opt.stage;
-                return (
-                  <button
-                    key={opt.stage}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleSelectScriptLevel(opt.stage)}
-                    className={`w-full text-start rounded-xl border-2 px-3.5 py-2.5 min-h-[48px] flex items-baseline justify-between gap-2.5 transition-colors ${
-                      selected
-                        ? 'border-[#0F766E] bg-[#CCFBF1]/80'
-                        : 'border-[#1C1917]/20 bg-[#FFFFFF] hover:bg-[#FEF3C7]/60'
-                    }`}
-                  >
-                    <span className="flex items-baseline gap-2.5 min-w-0">
-                      <span className="text-sm font-black text-[#1C1917] shrink-0 min-w-[60px]">
-                        {opt.label}
-                      </span>
-                      <span className="text-xs sm:text-sm font-semibold text-[#44403C] leading-snug">
-                        {opt.description}
-                      </span>
-                    </span>
-                    {selected && (
-                      <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0 self-center" aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      </main>
-
-      {/* Quiet Dusk Footer with Calm Mode Control */}
-      <footer className="w-full max-w-5xl mt-5 sm:mt-6 px-4 py-2.5 rounded-2xl bg-[#161024]/82 backdrop-blur-sm border border-[#FEF3C7]/25 text-[#FEF3C7] flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs sm:text-sm font-bold text-[#FEF3C7]/90">
-          جُگنو · Jugnu — Pakistani Punjabi (Majhi &amp; Pothohari)
-        </span>
-        {onToggleCalmMode && (
-          <button
-            type="button"
-            aria-pressed={calmMode}
-            onClick={() => {
-              playSoftTapFeedback('tap', soundMuted);
-              onToggleCalmMode();
-            }}
-            className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#271C3A] hover:bg-[#362750] border border-[#FEF3C7]/35 text-xs sm:text-sm font-extrabold text-[#FEF3C7] inline-flex items-center gap-2 transition-colors"
-          >
-            {calmMode ? (
-              <Moon className="w-4 h-4 text-[#FDE047] shrink-0" aria-hidden="true" />
-            ) : (
-              <Sun className="w-4 h-4 text-[#FDE047] shrink-0" aria-hidden="true" />
-            )}
-            <span>{calmMode ? 'Calm mode: On' : 'Calm mode: Off'}</span>
-          </button>
-        )}
-      </footer>
+          </section>
+        </div>
+      )}
     </div>
   );
 };
