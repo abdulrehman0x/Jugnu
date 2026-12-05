@@ -8,7 +8,30 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('email');
+googleProvider.addScope('profile');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function warmUpPopupAuth(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const internalAuth = auth as unknown as {
+      _popupRedirectResolver?: {
+        _initialize?: (authInstance: typeof auth) => Promise<unknown>;
+        _originValidation?: (authInstance: typeof auth) => Promise<unknown>;
+      };
+    };
+    const resolver = internalAuth._popupRedirectResolver;
+    if (resolver && typeof resolver._initialize === 'function') {
+      void resolver._initialize(auth).catch(() => {});
+    }
+    if (resolver && typeof resolver._originValidation === 'function') {
+      void resolver._originValidation(auth).catch(() => {});
+    }
+  } catch {
+    // Non-fatal if internal resolver shape varies across SDK versions
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',

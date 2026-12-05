@@ -257,11 +257,11 @@ function buildDialectStylePrompt(dialect: TtsDialect, mode: TtsMode): string {
 
 function buildCspHeader(isProduction: boolean): string {
   const scriptSrc = isProduction
-    ? "'self' https://apis.google.com"
-    : "'self' 'unsafe-inline' https://apis.google.com";
+    ? "'self' https://apis.google.com https://www.gstatic.com https://accounts.google.com https://*.firebaseapp.com"
+    : "'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://accounts.google.com https://*.firebaseapp.com";
   const connectSrc = isProduction
-    ? "'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com"
-    : "'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com";
+    ? "'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://*.firebaseapp.com https://accounts.google.com https://www.googleapis.com"
+    : "'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://*.firebaseapp.com https://accounts.google.com https://www.googleapis.com";
 
   return [
     "default-src 'self'",
@@ -271,10 +271,10 @@ function buildCspHeader(isProduction: boolean): string {
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.googleusercontent.com",
+    "img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com",
     "media-src 'self' blob: data:",
     `connect-src ${connectSrc}`,
-    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+    "frame-src 'self' https://*.firebaseapp.com https://*.web.app https://accounts.google.com",
   ].join('; ');
 }
 

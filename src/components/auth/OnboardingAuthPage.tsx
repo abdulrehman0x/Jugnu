@@ -21,7 +21,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { auth, googleProvider } from '../../lib/firebase';
+import { auth, googleProvider, warmUpPopupAuth } from '../../lib/firebase';
 import { Dialect, ScaffoldingStage } from '../../types/learning';
 import { playSoftTapFeedback } from '../../lib/soundEffects';
 import { UstadMascot } from '../heritage/UstadMascot';
@@ -76,22 +76,43 @@ interface OnboardingAuthPageProps {
   onEmailAuthCreated?: (user: User, prefs: OnboardingPreferences) => void;
 }
 
-function mapFirebaseAuthError(err: unknown): {
+type AuthActionSource = 'google' | 'email' | 'personalize';
+
+function mapFirebaseAuthError(
+  err: unknown,
+  source: 'google' | 'email'
+): {
   message: string;
-  needsConsoleProviderEnable?: boolean;
+  consoleTipTarget?: 'google' | 'email';
 } {
   const code =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code)
       : '';
 
+  if (code) {
+    console.warn('Firebase Auth error code:', code);
+  }
+
   switch (code) {
     case 'auth/operation-not-allowed':
     case 'auth/admin-restricted-operation':
+      if (source === 'google') {
+        return {
+          message:
+            'Google sign-in is not enabled yet in Firebase Authentication. Enable Google under Sign-in method in Firebase Console.',
+          consoleTipTarget: 'google',
+        };
+      }
       return {
         message:
           'Email/Password sign-in is not enabled yet in your Firebase Console (Authentication -> Sign-in method). You can enable it there or use Google right above.',
-        needsConsoleProviderEnable: true,
+        consoleTipTarget: 'email',
+      };
+    case 'auth/unauthorized-domain':
+      return {
+        message:
+          'This domain is not authorized for Google Sign-In yet. Add this hostname in Firebase Console -> Authentication -> Settings -> Authorized domains, or open the preview URL directly.',
       };
     case 'auth/email-already-in-use':
       return {
@@ -105,12 +126,44 @@ function mapFirebaseAuthError(err: unknown): {
     case 'auth/wrong-password':
     case 'auth/user-not-found':
       return { message: 'Incorrect email or password. Please check and try again.' };
+    case 'auth/account-exists-with-different-credential':
+      return {
+        message:
+          'An account already exists for that email with a different sign-in method. Sign in with your original method first.',
+      };
     case 'auth/popup-closed-by-user':
-      return { message: 'Google sign-in popup was closed before completing.' };
+      return {
+        message:
+          'Google sign-in popup was closed before completing. Tap Continue with Google to try again.',
+      };
+    case 'auth/cancelled-popup-request':
+      return {
+        message:
+          'Another sign-in popup request superseded this one. Tap Continue with Google once more.',
+      };
     case 'auth/popup-blocked':
       return {
         message:
-          'Browser blocked the sign-in popup. Please allow popups for this site and try again.',
+          'Your browser blocked the Google sign-in popup. Allow popups for this site or open the app in its own browser tab, then try again.',
+      };
+    case 'auth/web-storage-unsupported':
+      return {
+        message:
+          'Your browser is blocking third-party storage/cookies in this embedded frame. Allow cookies for accounts.google.com or open the app in a new tab to sign in with Google.',
+      };
+    case 'auth/network-request-failed':
+      return {
+        message:
+          'Network error while reaching Google Sign-In. Check your connection and try again.',
+      };
+    case 'auth/internal-error':
+      return {
+        message:
+          'Google sign-in hit a browser/session restriction (common when popups or third-party cookies are blocked in an embedded preview). Allow popups or open the app in a new tab and try again.',
+      };
+    case 'auth/user-disabled':
+      return {
+        message: 'This account has been disabled. Contact support if this is unexpected.',
       };
     case 'auth/too-many-requests':
       return {
@@ -118,7 +171,10 @@ function mapFirebaseAuthError(err: unknown): {
       };
     default:
       return {
-        message: 'Authentication could not be completed. Please try again.',
+        message:
+          source === 'google'
+            ? 'Google sign-in could not be completed. Allow popups/cookies for this site or open the app in a new tab and try again.'
+            : 'Authentication could not be completed. Please try again.',
       };
   }
 }
@@ -150,14 +206,36 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
     hasSavedChoice ? initialScaffolding || 1 : 1
   );
 
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingSource, setSubmittingSource] = useState<AuthActionSource | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [showConsoleTip, setShowConsoleTip] = useState(false);
+  const [errorSource, setErrorSource] = useState<AuthActionSource | null>(null);
+  const [consoleTipTarget, setConsoleTipTarget] = useState<'google' | 'email' | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  const submitting = submittingSource !== null;
+
+  const clearFeedback = () => {
+    setErrorMsg(null);
+    setErrorSource(null);
+    setConsoleTipTarget(null);
+    setInfoMsg(null);
+  };
 
   useEffect(() => {
     setScaffolding(hasSavedChoice ? initialScaffolding || 1 : 1);
   }, [hasSavedChoice, initialScaffolding]);
+
+  useEffect(() => {
+    if (mode === 'personalize' && currentUser?.displayName && !displayName) {
+      setDisplayName(currentUser.displayName);
+    }
+  }, [mode, currentUser?.displayName, displayName]);
+
+  useEffect(() => {
+    if (mode === 'auth' && authModalOpen) {
+      warmUpPopupAuth();
+    }
+  }, [mode, authModalOpen]);
 
   useEffect(() => {
     if (!authModalOpen) return;
@@ -172,11 +250,10 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
 
   const openAuthModal = (targetMode: 'login' | 'signup') => {
     playSoftTapFeedback('tap', soundMuted);
+    warmUpPopupAuth();
     setAuthMode(targetMode);
     setShowEmailForm(false);
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setShowConsoleTip(false);
+    clearFeedback();
     setAuthModalOpen(true);
   };
 
@@ -191,34 +268,32 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
 
   const handleGoogleAuth = async () => {
     playSoftTapFeedback('tap', soundMuted);
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setShowConsoleTip(false);
-    setSubmitting(true);
+    clearFeedback();
+    setSubmittingSource('google');
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const mapped = mapFirebaseAuthError(err);
+      const mapped = mapFirebaseAuthError(err, 'google');
       setErrorMsg(mapped.message);
-      setShowConsoleTip(Boolean(mapped.needsConsoleProviderEnable));
+      setErrorSource('google');
+      setConsoleTipTarget(mapped.consoleTipTarget ?? null);
     } finally {
-      setSubmitting(false);
+      setSubmittingSource(null);
     }
   };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setShowConsoleTip(false);
+    clearFeedback();
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
       setErrorMsg('Please enter your email address.');
+      setErrorSource('email');
       return;
     }
 
-    setSubmitting(true);
+    setSubmittingSource('email');
     try {
       if (authMode === 'reset') {
         await sendPasswordResetEmail(auth, trimmedEmail);
@@ -232,12 +307,14 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
         const trimmedName = displayName.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 80);
         if (!trimmedName) {
           setErrorMsg('Please enter your name so Ustad knows how to greet you.');
-          setSubmitting(false);
+          setErrorSource('email');
+          setSubmittingSource(null);
           return;
         }
         if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
           setErrorMsg('Choose a password of at least 8 characters with both letters and numbers.');
-          setSubmitting(false);
+          setErrorSource('email');
+          setSubmittingSource(null);
           return;
         }
         const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
@@ -257,18 +334,19 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
         await signInWithEmailAndPassword(auth, trimmedEmail, password);
       }
     } catch (err) {
-      const mapped = mapFirebaseAuthError(err);
+      const mapped = mapFirebaseAuthError(err, 'email');
       setErrorMsg(mapped.message);
-      setShowConsoleTip(Boolean(mapped.needsConsoleProviderEnable));
+      setErrorSource('email');
+      setConsoleTipTarget(mapped.consoleTipTarget ?? null);
     } finally {
-      setSubmitting(false);
+      setSubmittingSource(null);
     }
   };
 
   const handlePersonalizeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setSubmitting(true);
+    clearFeedback();
+    setSubmittingSource('personalize');
     try {
       await onCompletePersonalization({
         displayName: displayName.trim().slice(0, 80) || currentUser?.displayName || undefined,
@@ -280,8 +358,9 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
       setErrorMsg(
         err instanceof Error ? err.message : 'Could not save your preferences.'
       );
+      setErrorSource('personalize');
     } finally {
-      setSubmitting(false);
+      setSubmittingSource(null);
     }
   };
 
@@ -404,7 +483,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
               </div>
             </div>
 
-            {errorMsg && (
+            {errorMsg && errorSource === 'personalize' && (
               <div
                 role="alert"
                 className="rounded-xl border-2 border-[#DC2626] bg-[#FEE2E2] px-4 py-3 text-sm font-bold text-[#991B1B]"
@@ -608,8 +687,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                   onClick={() => {
                     playSoftTapFeedback('tap', soundMuted);
                     setAuthMode('signup');
-                    setErrorMsg(null);
-                    setInfoMsg(null);
+                    clearFeedback();
                   }}
                   className={`min-h-[44px] py-2 px-3 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                     authMode === 'signup'
@@ -627,8 +705,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                   onClick={() => {
                     playSoftTapFeedback('tap', soundMuted);
                     setAuthMode('login');
-                    setErrorMsg(null);
-                    setInfoMsg(null);
+                    clearFeedback();
                   }}
                   className={`min-h-[44px] py-2 px-3 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                     authMode === 'login' || authMode === 'reset'
@@ -669,9 +746,28 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                       />
                     </svg>
                     <span>
-                      {authMode === 'signup' ? 'Continue with Google' : 'Sign in with Google'}
+                      {submittingSource === 'google'
+                        ? 'Opening Google Sign-In...'
+                        : authMode === 'signup'
+                          ? 'Continue with Google'
+                          : 'Sign in with Google'}
                     </span>
                   </button>
+
+                  {errorMsg && errorSource === 'google' && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border-2 border-[#DC2626] bg-[#FEE2E2] px-4 py-3 text-sm font-bold text-[#991B1B] space-y-1.5"
+                    >
+                      <p>{errorMsg}</p>
+                      {consoleTipTarget === 'google' && (
+                        <p className="text-sm font-medium text-[#7F1D1D]">
+                          Firebase Console path: Build → Authentication → Sign-in method → Enable
+                          Google.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-3 text-sm font-bold text-[#44403C]">
                     <span className="flex-1 h-px bg-[#1C1917]/20" />
@@ -687,8 +783,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                     onClick={() => {
                       playSoftTapFeedback('tap', soundMuted);
                       setShowEmailForm((open) => !open);
-                      setErrorMsg(null);
-                      setInfoMsg(null);
+                      clearFeedback();
                     }}
                     className="w-full tactile-tile rounded-2xl bg-[#FFFFFF] hover:bg-[#FFFBEB] text-[#1C1917] min-h-[48px] py-3 px-4 text-sm sm:text-base font-extrabold inline-flex items-center justify-between gap-2"
                   >
@@ -713,8 +808,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                           playSoftTapFeedback('tap', soundMuted);
                           setAuthMode('reset');
                           setShowEmailForm(true);
-                          setErrorMsg(null);
-                          setInfoMsg(null);
+                          clearFeedback();
                         }}
                         className="min-h-[44px] px-2 inline-flex items-center text-sm font-extrabold text-[#9D174D] hover:underline"
                       >
@@ -742,8 +836,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                         onClick={() => {
                           playSoftTapFeedback('tap', soundMuted);
                           setAuthMode('login');
-                          setErrorMsg(null);
-                          setInfoMsg(null);
+                          clearFeedback();
                         }}
                         className="min-h-[44px] px-2 inline-flex items-center text-sm font-extrabold text-[#0F766E] hover:underline"
                       >
@@ -815,8 +908,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                             onClick={() => {
                               playSoftTapFeedback('tap', soundMuted);
                               setAuthMode('reset');
-                              setErrorMsg(null);
-                              setInfoMsg(null);
+                              clearFeedback();
                             }}
                             className="min-h-[44px] px-1 inline-flex items-center text-sm font-extrabold text-[#9D174D] hover:underline"
                           >
@@ -857,13 +949,13 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                     </div>
                   )}
 
-                  {errorMsg && (
+                  {errorMsg && errorSource === 'email' && (
                     <div
                       role="alert"
                       className="rounded-xl border-2 border-[#DC2626] bg-[#FEE2E2] px-4 py-3 text-sm font-bold text-[#991B1B] space-y-1.5"
                     >
                       <p>{errorMsg}</p>
-                      {showConsoleTip && (
+                      {consoleTipTarget === 'email' && (
                         <p className="text-sm font-medium text-[#7F1D1D]">
                           Firebase Console path: Build → Authentication → Sign-in method → Enable
                           Email/Password.
@@ -887,7 +979,7 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                     className="w-full tactile-btn rounded-2xl bg-[#0F766E] hover:bg-[#0D9488] text-white min-h-[50px] py-3 px-5 text-base font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     <span>
-                      {submitting
+                      {submittingSource === 'email'
                         ? 'Please wait...'
                         : authMode === 'signup'
                           ? 'Create Account & Start'
@@ -898,22 +990,6 @@ export const OnboardingAuthPage: React.FC<OnboardingAuthPageProps> = ({
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </form>
-              )}
-
-              {/* Surface Google/general auth errors cleanly even while email form is collapsed */}
-              {!showEmailForm && authMode !== 'reset' && errorMsg && (
-                <div
-                  role="alert"
-                  className="rounded-xl border-2 border-[#DC2626] bg-[#FEE2E2] px-4 py-3 text-sm font-bold text-[#991B1B] space-y-1.5"
-                >
-                  <p>{errorMsg}</p>
-                  {showConsoleTip && (
-                    <p className="text-sm font-medium text-[#7F1D1D]">
-                      Firebase Console path: Build → Authentication → Sign-in method → Enable
-                      Email/Password.
-                    </p>
-                  )}
-                </div>
               )}
             </div>
           </section>
